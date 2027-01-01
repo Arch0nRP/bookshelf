@@ -856,6 +856,8 @@ function render() {
   const tabChanged = state._lastTab !== tab;
   state._lastTab = tab;
   if (tabChanged) {
+    const h = document.querySelector('header');
+    if (h) h.classList.remove('filters-open');
     app.classList.remove('view-enter');
     void app.offsetWidth;
     app.classList.add('view-enter');
@@ -867,6 +869,10 @@ function render() {
     || tab === 'standalone'
     || (tab === 'author' && parts[1])
     || (tab === 'tags' && parts[1]);
+
+  document.body.classList.toggle('detail-active', isDetail);
+  const headerEl = document.querySelector('header');
+  if (headerEl && isDetail) headerEl.classList.remove('filters-open');
 
   document.getElementById('list-toolbar').style.display = isDetail ? 'none' : '';
   document.getElementById('detail-toolbar').style.display = isDetail ? '' : 'none';
@@ -904,12 +910,51 @@ function render() {
 /* ============ Events ============ */
 function bindEvents() {
   document.getElementById('theme-toggle').onclick = toggleTheme;
+
+    // Mobile search / filter panel toggles
+  const headerEl = document.querySelector('header');
+  const toggleFilters = (focusSearch) => {
+    if (!headerEl) return;
+    const open = headerEl.classList.toggle('filters-open');
+    if (open && focusSearch) {
+      const search = document.getElementById('search');
+      if (search) setTimeout(() => search.focus(), 50);
+    }
+  };
+
+  const mSearchBtn = document.getElementById('mobile-search-btn');
+  const mFilterBtn = document.getElementById('mobile-filter-btn');
+
+  if (mSearchBtn) {
+    mSearchBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleFilters(true);
+    });
+  }
+  if (mFilterBtn) {
+    mFilterBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleFilters(false);
+    });
+  }
+
+  document.addEventListener('click', (e) => {
+    if (!headerEl || !headerEl.classList.contains('filters-open')) return;
+    if (e.target.closest('header')) return;
+    headerEl.classList.remove('filters-open');
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && headerEl) headerEl.classList.remove('filters-open');
+  });
+
   document.getElementById('sort').addEventListener('change', render);
   document.getElementById('sort-dir').onclick = () => {
     state.sortDir = state.sortDir === 'asc' ? 'desc' : 'asc';
     document.getElementById('sort-dir').textContent = state.sortDir === 'asc' ? '↑' : '↓';
     render();
   };
+
   document.getElementById('search').addEventListener('input', render);
   document.getElementById('filter-author').addEventListener('change', render);
   document.getElementById('filter-type').addEventListener('change', render);
