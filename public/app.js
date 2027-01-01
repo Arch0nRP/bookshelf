@@ -506,11 +506,27 @@ function getSeriesBooksForMosaic(s) {
     .slice(0, 3);
 }
 
+function getSeriesAccent(s) {
+  if (!s || !Array.isArray(s.books)) return null;
+  for (const id of s.books) {
+    const b = state.books[id];
+    if (b && b.accent === 'pinkgold') return 'pinkgold';
+  }
+  return null;
+}
+
 function renderSeriesMosaic(s) {
   const books = getSeriesBooksForMosaic(s);
+  const seriesAccent = getSeriesAccent(s);
   const back  = books[2] ? coverImg(books[2], 300, 'back')  : '';
   const mid   = books[1] ? coverImg(books[1], 300, 'mid')   : '';
-  const front = books[0] ? coverImg(books[0], 300, 'front') : '';
+  let front = '';
+  if (books[0]) {
+    const frontBook = seriesAccent && books[0].accent !== seriesAccent
+      ? { ...books[0], accent: seriesAccent }
+      : books[0];
+    front = coverImg(frontBook, 300, 'front');
+  }
   return `<div class="cover-stack">${back}${mid}${front}</div>`;
 }
 
