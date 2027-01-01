@@ -1461,3 +1461,157 @@ body.series-detail-active .synopsis-content {
     padding: 2px 6px 0 0;
   }
 }
+
+/* ============================================================
+   FINAL FIXES: cover-stack containment + mobile tabs + spacing
+   ============================================================ */
+
+/* --- 1. Keep the 3-cover fan INSIDE its own box (PC + mobile) --- */
+.cover-stack {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  overflow: visible; /* shadows can still glow, but geometry stays inside */
+}
+
+.cover-stack img,
+.cover-stack .cover-placeholder {
+  position: absolute;
+  object-fit: cover;
+  border-radius: 5px;
+  background: var(--line-soft);
+  transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease;
+}
+
+/* Front cover: bottom-left, main visible face */
+.cover-stack .front {
+  z-index: 3;
+  left: 0;
+  bottom: 0;
+  width: 88%;
+  height: 92%;
+  border: var(--cover-border);
+  box-shadow: var(--cover-shadow);
+  transform: none;
+}
+
+/* Middle cover: slightly up & right, small tilt */
+.cover-stack .mid {
+  z-index: 2;
+  left: 5%;
+  bottom: 3%;
+  width: 86%;
+  height: 92%;
+  border: 1px solid var(--line);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  transform: rotate(2deg);
+  transform-origin: center;
+}
+
+/* Back cover: furthest up & right, still inside 100% */
+.cover-stack .back {
+  z-index: 1;
+  left: 8%;
+  bottom: 5%;
+  width: 83%;
+  height: 92%;
+  border: 1px solid var(--line);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  transform: rotate(4deg);
+  transform-origin: center;
+}
+
+/* Hover: just open the fan a tiny bit, never push outside the box */
+.card:hover .cover-stack .front {
+  transform: translateY(-2px);
+}
+.card:hover .cover-stack .mid {
+  transform: rotate(2.8deg);
+}
+.card:hover .cover-stack .back {
+  transform: rotate(5deg);
+}
+
+/* Keep the gloss overlay aligned with the smaller front cover */
+.card::before {
+  top: auto;
+  bottom: 10px;
+  left: 10px;
+  width: calc((100% - 20px) * 0.88);
+  height: auto;
+  aspect-ratio: 2 / 3;
+  border-radius: 5px;
+}
+
+/* --- 2. Mobile layout fixes --- */
+@media (max-width: 720px) {
+  /* Stop any accidental sideways page panning */
+  html, body {
+    overflow-x: clip;
+  }
+
+  /* Slightly smaller covers in same 2-col positions, more vertical room */
+  main {
+    padding: 12px 12px 80px !important;
+  }
+  .grid {
+    gap: 18px 12px !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  .card {
+    padding: 0 2px !important;
+    overflow: visible;
+  }
+
+  /* Make tabs bigger/easier to tap and span full width cleanly */
+  .tabs {
+    height: 44px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+    margin: 0 !important;
+    padding: 0 14px !important;
+    gap: 20px !important;
+    display: flex !important;
+    align-items: stretch !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    scroll-snap-type: x proximity;
+    border-top: 1px solid var(--line-soft);
+    border-bottom: 1px solid var(--line-soft);
+    background: var(--bg-elev);
+  }
+  .tabs::-webkit-scrollbar { display: none; }
+
+  .tabs a {
+    font-size: 15px !important;
+    min-height: 44px !important;
+    height: 44px !important;
+    padding: 0 2px !important;
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
+    scroll-snap-align: start;
+  }
+
+  /* Spacer so the last tab ("Cover Wall") can scroll clear of right edge */
+  .tabs::after {
+    content: '';
+    flex: 0 0 16px;
+  }
+
+  /* Slightly compact top bar so tabs don't squeeze content */
+  .header-top {
+    height: 48px !important;
+  }
+  h1 {
+    font-size: 16px !important;
+  }
+  .theme-toggle, .icon-btn {
+    width: 36px !important;
+    height: 36px !important;
+    font-size: 16px !important;
+  }
+}
