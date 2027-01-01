@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My Bookshelf</title>
+  <script>
+    (function () {
+      var saved = localStorage.getItem('theme');
+      var prefers = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', saved || prefers);
+    })();
+  </script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="header-top">
+      <h1>My Bookshelf</h1>
+      <button id="theme-toggle" class="theme-toggle" title="Toggle theme">🌙</button>
+    </div>
+
+    <div class="toolbar" id="list-toolbar">
+      <input id="search" type="search" placeholder="Search series, authors, books…">
+      <select id="filter-author"><option value="">All authors</option></select>
+      <select id="filter-type"><option value="">All types</option></select>
+      <select id="filter-year"><option value="">All years</option></select>
+      <select id="sort">
+        <option value="name">Sort: Name / Title</option>
+        <option value="author">Sort: Author</option>
+        <option value="count">Sort: Book count</option>
+        <option value="year">Sort: Year</option>
+        <option value="type">Sort: Type</option>
+      </select>
+      <button id="sort-dir" title="Reverse sort direction">↑</button>
+    </div>
+
+    <div class="toolbar" id="detail-toolbar" style="display:none">
+      <nav id="breadcrumb" class="breadcrumb" aria-label="Breadcrumb"></nav>
+    </div>
+
+    <nav class="tabs">
+      <a href="#/" data-tab="series">Series</a>
+      <a href="#/standalones" data-tab="standalones">Standalones</a>
+      <a href="#/authors" data-tab="authors">Authors</a>
+      <a href="#/tags" data-tab="tags">Tags</a>
+      <a href="#/suggestions" data-tab="suggestions">Suggestions</a>
+      <a href="#/hall" data-tab="hall">Hall of Fame</a>
+      <a href="#/stats" data-tab="stats">Stats</a>
+      <a href="#/wall" data-tab="wall">Cover Wall</a>
+    </nav>
+  </header>
+
+  <main id="app"></main>
+  <div id="status" class="status-bar hidden"></div>
+  <button id="to-top" class="to-top" aria-label="Back to top" title="Back to top">↑</button>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+
+</body>
+</html>

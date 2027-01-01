@@ -1,0 +1,21 @@
+{
+  "libraries": {
+    "series": "F:\\Novels\\My Library",
+    "standalones": "F:\\Novels\\Standalones"
+  },
+  "output_dir": "public/data",
+  "covers_dir": "public/covers",
+  "cover_sizes": [100, 300],
+  "type_tags": {
+    "webnovel": "webnovel",
+    "web novel": "webnovel",
+    "web-novel": "webnovel",
+    "light novel": "webnovel",
+    "novel": "novel"
+  },
+  "accent_tags": {
+    "her": "pinkgold",
+    "him": "blue"
+  },
+  "port": 8000
+}
