@@ -13,6 +13,7 @@ PORT = CONFIG["port"]
 sse_clients = []
 sse_lock = threading.Lock()
 _export_proc = None
+_export_lock = threading.Lock()   # for only one export at a time
 
 
 def log(msg):
@@ -35,29 +36,35 @@ def broadcast(event, data):
 def export_library():
     """Run export.py as a subprocess, streaming its stdout to SSE clients."""
     global _export_proc
-    log("Starting export...")
-    broadcast("progress", "Reading libraries…")
-    proc = subprocess.Popen(
-        [sys.executable, "-u", str(ROOT / "export.py")],
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-        text=True, bufsize=1, cwd=str(ROOT),
-    )
-    _export_proc = proc
+    if not _export_lock.acquire(blocking=False):
+        log("Export already running — skipping this trigger.")
+        return
     try:
-        for line in proc.stdout:
-            line = line.rstrip()
-            if line:
-                log(f"  export: {line}")
-                broadcast("progress", line)
+        log("Starting export...")
+        broadcast("progress", "Reading libraries…")
+        proc = subprocess.Popen(
+            [sys.executable, "-u", str(ROOT / "export.py")],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, bufsize=1, cwd=str(ROOT),
+        )
+        _export_proc = proc
+        try:
+            for line in proc.stdout:
+                line = line.rstrip()
+                if line:
+                    log(f"  export: {line}")
+                    broadcast("progress", line)
+        finally:
+            proc.wait()
+            _export_proc = None
+        if proc.returncode == 0:
+            log("Export finished.")
+            broadcast("reload", "1")
+        else:
+            log(f"Export FAILED (exit {proc.returncode})")
+            broadcast("export-error", f"Export failed (exit {proc.returncode})")
     finally:
-        proc.wait()
-        _export_proc = None
-    if proc.returncode == 0:
-        log("Export finished.")
-        broadcast("reload", "1")
-    else:
-        log(f"Export FAILED (exit {proc.returncode})")
-        broadcast("export-error", f"Export failed (exit {proc.returncode})")
+        _export_lock.release()
 
 
 def needs_export():
@@ -69,7 +76,9 @@ def needs_export():
     sources = [
         Path(CONFIG["libraries"]["series"]) / "metadata.db",
         Path(CONFIG["libraries"]["standalones"]) / "metadata.db",
-        ROOT / "overrides.json"
+        ROOT / "overrides.json",
+        ROOT / "config.json",
+        ROOT / "export.py",
     ]
     for src in sources:
         if src.exists() and src.stat().st_mtime > data_mtime:
@@ -81,18 +90,21 @@ def watch_loop():
     sources = [
         Path(CONFIG["libraries"]["series"]) / "metadata.db",
         Path(CONFIG["libraries"]["standalones"]) / "metadata.db",
-        ROOT / "overrides.json"
+        ROOT / "overrides.json",
+        ROOT / "config.json",
+        ROOT / "export.py",
     ]
-    mtimes = {f: f.stat().st_mtime for f in sources if f.exists()}
+    mtimes = {}
+    for f in sources:
+        try:
+            if f.exists():
+                mtimes[f] = f.stat().st_mtime
+        except OSError:
+            pass
 
     log("Watcher started. Monitoring:")
     for f in sources:
-        log(f"  - {f}")
-
-    while True:
-        time.sleep(3)
-        changed = False
-        for f in sources:
+        try:
             if not f.exists():
                 continue
             m = f.stat().st_mtime
@@ -102,6 +114,10 @@ def watch_loop():
                 if m2 == m:
                     mtimes[f] = m
                     changed = True
+        except OSError as e:
+            log(f"Watcher: could not stat {f}: {e}")
+            continue
+
         if changed:
             log("Source changed, re-exporting...")
             try:

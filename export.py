@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Export the two Calibre libraries to JSON + cover thumbnails."""
-import json, re, sqlite3, time
+import json, re, sqlite3, time, unicodedata
 from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
@@ -17,6 +17,8 @@ for sz in CONFIG["cover_sizes"]:
     (OUT_COVERS / str(sz)).mkdir(parents=True, exist_ok=True)
 
 def slugify(s: str) -> str:
+    s = unicodedata.normalize("NFKD", s)
+    s = "".join(c for c in s if not unicodedata.combining(c))
     s = s.lower().strip()
     s = re.sub(r"[^\w\s-]", "", s)
     s = re.sub(r"[\s_-]+", "-", s).strip("-")
@@ -204,8 +206,9 @@ def build_series(books):
         slug = OVERRIDES.get("series_renames", {}).get(name, slugify(name))
 
         indices = [b["series_index"] for b in sbooks if b["series_index"] is not None]
-        max_idx = int(max(indices)) if indices else 0
-        owned_int = {int(i) for i in indices if i is not None and float(i).is_integer()}
+        whole = [i for i in indices if float(i).is_integer()]
+        max_idx = int(max(whole)) if whole else 0
+        owned_int = {int(i) for i in whole}
         gaps = [i for i in range(1, max_idx + 1) if i not in owned_int]
 
         first = next((b for b in sbooks if b["series_index"] == 1), sbooks[0])

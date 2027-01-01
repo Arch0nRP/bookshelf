@@ -126,7 +126,10 @@ async function boot() {
 
 /* ============ Helpers ============ */
 function slugify(s) {
-  return String(s).toLowerCase().trim()
+  return String(s)
+    .normalize('NFKD')                 // split accented chars into base + mark
+    .replace(/[\u0300-\u036f]/g, '')   // drop the accent marks
+    .toLowerCase().trim()
     .replace(/[^\w\s-]/g, '')
     .replace(/[\s_-]+/g, '-')
     .replace(/^-+|-+$/g, '');
