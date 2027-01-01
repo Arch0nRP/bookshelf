@@ -322,24 +322,7 @@ def main():
     write_json(OUT_DATA / "authors.json", authors)
     write_json(OUT_DATA / "stats.json", stats, indent=2)
     write_json(OUT_DATA / "featured.json", OVERRIDES.get("featured", []))
-    write_json(OUT_DATA / "overrides.json", OVERRIDES)  # <-- needed by Hall of Fame
-
-
-    # suggestions.json — optional holding file, may not exist
-    sugg_src = ROOT / "suggestions.json"
-    if sugg_src.exists():
-        raw_sugg = json.loads(sugg_src.read_text(encoding="utf-8"))
-        if isinstance(raw_sugg, dict) and "suggestions" in raw_sugg:
-            raw_sugg = raw_sugg["suggestions"]
-    else:
-        raw_sugg = []
-    write_json(OUT_DATA / "suggestions.json", raw_sugg, indent=2)
-
-    elapsed = time.time() - start
-    log(f"Done in {elapsed:.1f}s. {stats['totalBooks']} books, "
-        f"{stats['totalSeries']} series, {stats['totalStandalones']} standalones, "
-        f"{stats['completeSeries']} complete series.")
-
+    write_json(OUT_DATA / "overrides.json", OVERRIDES) 
 
 if __name__ == "__main__":
     main()

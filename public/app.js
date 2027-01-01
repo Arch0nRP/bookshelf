@@ -9,7 +9,6 @@ const state = {
   tagSlugs: {},
   bookToSeriesSlug: {},
   overrides: null,
-  suggestions: [],
   theme: document.documentElement.getAttribute('data-theme') || 'light',
   sortDir: 'asc',
   selectedSeriesBookId: null,
@@ -91,16 +90,15 @@ function attachPreview(card, html, title) {
 async function boot() {
   const appEl = document.getElementById('app');
   if (appEl) appEl.innerHTML = '<p class="empty-state">Loading library…</p>';
-    const [series, standalones, books, authors, stats, overrides, suggestions] = await Promise.all([
+    const [series, standalones, books, authors, stats, overrides] = await Promise.all([
     fetch(BASE_URL + 'data/series.json').then(r => r.json()),
     fetch(BASE_URL + 'data/standalones.json').then(r => r.json()),
     fetch(BASE_URL + 'data/books.json').then(r => r.json()),
     fetch(BASE_URL + 'data/authors.json').then(r => r.json()),
     fetch(BASE_URL + 'data/stats.json').then(r => r.json()),
     fetch(BASE_URL + 'data/overrides.json').then(r => r.json()).catch(() => ({})),
-    fetch(BASE_URL + 'data/suggestions.json').then(r => r.json()).catch(() => []),
   ]);
-  Object.assign(state, { series, standalones, books, authors, stats, overrides, suggestions });
+  Object.assign(state, { series, standalones, books, authors, stats, overrides });
 
   // Build tag index (case-insensitive)
   Object.values(books).forEach(b => {
@@ -686,90 +684,6 @@ function renderTagDetail(app, tagSlug) {
 ]);
 }
 
-/* ============ Suggestions ============ */
-
-function suggestionsPassword() {
-  return (state.overrides && state.overrides.suggestions_password) || '';
-}
-
-function isSuggestionsUnlocked() {
-  return sessionStorage.getItem('suggestions-unlocked') === '1';
-}
-
-function unlockSuggestions() {
-  sessionStorage.setItem('suggestions-unlocked', '1');
-}
-
-function renderSuggestionsPasswordPrompt(app, correct) {
-  const box = document.createElement('div');
-  box.className = 'password-prompt';
-  box.innerHTML = `
-    <h3>Suggestions</h3>
-    <p>This section is private. Enter the password to continue.</p>
-    <input type="password" id="suggestions-pw-input" placeholder="Password" autocomplete="off">
-    <button id="suggestions-pw-btn">Unlock</button>
-    <p id="suggestions-pw-error" class="password-error"></p>
-  `;
-  app.appendChild(box);
-
-  const input = box.querySelector('#suggestions-pw-input');
-  const btn   = box.querySelector('#suggestions-pw-btn');
-  const err   = box.querySelector('#suggestions-pw-error');
-
-  const submit = () => {
-    if (input.value === correct) {
-      unlockSuggestions();
-      render();
-    } else {
-      err.textContent = 'Wrong password.';
-      input.value = '';
-      input.focus();
-    }
-  };
-
-  btn.onclick = submit;
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') submit();
-  });
-  input.focus();
-}
-
-function renderSuggestions(app) {
-  const password = suggestionsPassword();
-  if (password && !isSuggestionsUnlocked()) {
-    renderSuggestionsPasswordPrompt(app, password);
-    return;
-  }
-
-  const suggestions = state.suggestions || [];
-  if (!suggestions.length) {
-    const e = document.createElement('p');
-    e.className = 'empty-state';
-    e.innerHTML = 'No suggestions yet.<br><small>Add entries to <code>suggestions.json</code> and they’ll appear here after the next export.</small>';
-    app.appendChild(e);
-    return;
-  }
-
-  const grid = document.createElement('div');
-  grid.className = 'suggestions-grid';
-
-  suggestions.forEach((s, i) => {
-    const card = document.createElement('div');
-    card.className = 'suggestion-card';
-    card.dataset.by = s.by || 'her';
-    card.style.animationDelay = `${Math.min(i * 30, 400)}ms`;
-    card.innerHTML = `
-      <div class="suggestion-title">${s.title || 'Untitled'}</div>
-      ${s.author ? `<div class="suggestion-author">${s.author}</div>` : ''}
-      ${s.note ? `<div class="suggestion-note">${s.note}</div>` : ''}
-    `;
-    grid.appendChild(card);
-  });
-
-  app.appendChild(grid);
-}
-
-
 /* ============ Hall of Fame ============ */
 function renderHallOfFame(app) {
   const entries = (state.overrides && state.overrides.hall_of_fame) || [];
@@ -964,7 +878,6 @@ function render() {
     author: 'authors',
     authors: 'authors',
     tags: 'tags',
-    suggestions: 'suggestions',
     hall: 'hall',
     wall: 'wall',
     stats: 'stats',
@@ -981,7 +894,6 @@ function render() {
   if (tab === 'author' && parts[1]) return renderAuthorDetail(app, parts[1]);
   if (tab === 'tags' && parts[1]) return renderTagDetail(app, parts[1]);
   if (tab === 'tags') return renderTags(app);
-    if (tab === 'suggestions') return renderSuggestions(app);
   if (tab === 'hall') return renderHallOfFame(app);
   if (tab === 'stats') return renderStats(app);
   if (tab === 'wall') return renderWall(app);

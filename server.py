@@ -69,8 +69,7 @@ def needs_export():
     sources = [
         Path(CONFIG["libraries"]["series"]) / "metadata.db",
         Path(CONFIG["libraries"]["standalones"]) / "metadata.db",
-        ROOT / "overrides.json",
-        ROOT / "suggestions.json"
+        ROOT / "overrides.json"
     ]
     for src in sources:
         if src.exists() and src.stat().st_mtime > data_mtime:
@@ -82,8 +81,7 @@ def watch_loop():
     sources = [
         Path(CONFIG["libraries"]["series"]) / "metadata.db",
         Path(CONFIG["libraries"]["standalones"]) / "metadata.db",
-        ROOT / "overrides.json",
-        ROOT / "suggestions.json"
+        ROOT / "overrides.json"
     ]
     mtimes = {f: f.stat().st_mtime for f in sources if f.exists()}
 

@@ -5,7 +5,7 @@ python export.py
 if ($LASTEXITCODE -ne 0) { throw "export.py failed" }
 
 Write-Host "Staging public/..." -ForegroundColor Cyan
-git add public
+git add -A
 
 git diff --cached --quiet
 if ($LASTEXITCODE -eq 0) {
