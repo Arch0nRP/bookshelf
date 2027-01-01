@@ -135,6 +135,14 @@ function slugify(s) {
     .replace(/^-+|-+$/g, '');
 }
 
+function esc(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
 function coverUrl(book, size = 300) {
   const path = book && book.cover && book.cover[String(size)] ? book.cover[String(size)] : '';
   if (!path) return '';
