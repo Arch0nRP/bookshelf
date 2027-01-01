@@ -405,7 +405,7 @@ function renderSeriesDetail(app, slug, specificBookId) {
       const metaParts = [];
       if (sel.year) metaParts.push(sel.year);
       if (sel.type) metaParts.push(sel.type);
-      const tags = (sel.tags || []).map(t => `<span class="tag">${esc ? esc(t) : t}</span>`).join('');
+      const tags = (sel.tags || []).map(t => `<span class="tag">${t}</span>`).join('');
       const commentHtml = sel.comment && sel.comment.trim()
         ? sel.comment
         : '<p style="color:var(--muted);font-style:italic;margin:0">No synopsis available.</p>';
@@ -526,7 +526,7 @@ function renderSeriesDetail(app, slug, specificBookId) {
   const metaParts = [];
   if (sel.year) metaParts.push(sel.year);
   if (sel.type) metaParts.push(sel.type);
-  const tags = (sel.tags || []).map(t => `<span class="tag">${esc ? esc(t) : t}</span>`).join('');
+  const tags = (sel.tags || []).map(t => `<span class="tag">${t}</span>`).join('');
   const commentHtml = sel.comment && sel.comment.trim()
     ? sel.comment
     : '<p style="color:var(--muted);font-style:italic;margin:0">No synopsis available.</p>';
@@ -535,7 +535,7 @@ function renderSeriesDetail(app, slug, specificBookId) {
     <div class="series-selected-header">
       ${coverImg(sel, 300, '')}
       <div>
-        <h2>${esc ? esc(sel.title) : sel.title}</h2>
+        <h2>${sel.title}</h2>
         <div class="meta">
           ${idxLabel ? `<div class="index-badge">${idxLabel}</div>` : ''}
           <div>${esc ? esc(sel.authors.join(', ')) : sel.authors.join(', ')}</div>
