@@ -1571,3 +1571,74 @@ main {
     scroll-behavior: auto !important;
   }
 }
+
+/* ============================================================
+   FIXES: separate mobile search/filters + tag/author nav
+   ============================================================ */
+@media (max-width: 720px) {
+  /* Keep tabs + icons visible on Tags / Author detail pages */
+  body.detail-active:not(.reading-detail) .tabs {
+    display: flex !important;
+  }
+  body.detail-active:not(.reading-detail) .icon-btn {
+    display: inline-flex !important;
+  }
+
+  /* Only hide navigation on actual reading detail pages */
+  body.reading-detail .tabs {
+    display: none !important;
+  }
+  body.reading-detail .icon-btn {
+    display: none !important;
+  }
+
+  /* Mobile search/filter panels — distinct modes */
+  header.search-open #list-toolbar,
+  header.filters-open #list-toolbar {
+    display: flex !important;
+    flex-wrap: wrap;
+    gap: 8px;
+    position: absolute;
+    top: 48px;
+    left: 0;
+    right: 0;
+    z-index: 60;
+    margin: 0;
+    padding: 10px 12px 12px;
+    background: var(--bg-elev);
+    border-bottom: 1px solid var(--line);
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+  }
+
+  /* Magnifying glass: show only search input */
+  header.search-open #list-toolbar > :not(#search) {
+    display: none !important;
+  }
+  header.search-open #list-toolbar #search {
+    flex: 1 1 100%;
+    padding: 9px 10px;
+  }
+
+  /* Settings gear: show filters/sort, hide search input */
+  header.filters-open:not(.search-open) #list-toolbar > #search {
+    display: none !important;
+  }
+
+  /* Clear search & filters button in results view */
+  .clear-filters-btn {
+    display: inline-flex;
+    align-items: center;
+    font: inherit;
+    font-size: 13px;
+    padding: 8px 14px;
+    margin-bottom: 14px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--card);
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .clear-filters-btn:active {
+    background: var(--line-soft);
+  }
+}

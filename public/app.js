@@ -217,15 +217,20 @@ function selectSeriesBook(bookId) {
   const { parts } = parseRoute();
   if (parts[0] !== 'series' || !parts[1]) return;
   const slug = parts[1];
+  const isMobile = window.matchMedia('(max-width: 720px)').matches;
   const listEl = document.querySelector('.series-list');
   const scrollTop = listEl ? listEl.scrollTop : 0;
   state.selectedSeriesBookId = bookId;
   history.replaceState(null, '', `#/series/${slug}/${bookId}`);
   render();
-  requestAnimationFrame(() => {
-    const nl = document.querySelector('.series-list');
-    if (nl) nl.scrollTop = scrollTop;
-  });
+  if (isMobile) {
+    window.scrollTo(0, 0);
+  } else {
+    requestAnimationFrame(() => {
+      const nl = document.querySelector('.series-list');
+      if (nl) nl.scrollTop = scrollTop;
+    });
+  }
 }
 
 /* ============ Theme ============ */
@@ -327,10 +332,10 @@ function renderSeriesCard(s, i = 0) {
     badge = `<span class="badge">${s.bookCount} · ${s.gaps.length} gap${s.gaps.length > 1 ? 's' : ''}</span>`;
   else badge = `<span class="badge">${s.bookCount}</span>`;
 
-  card.innerHTML = `
+    card.innerHTML = `
     ${renderSeriesMosaic(s)}
-    <div class="title">${s.name}${badge}</div>
-    <div class="sub">${s.authors.join(', ')}</div>
+    <div class="title">${esc(s.name)}${badge}</div>
+    <div class="sub">${esc(s.authors.join(', '))}</div>
   `;
 
   const firstBook = state.books[s.firstBookId];
@@ -340,6 +345,20 @@ function renderSeriesCard(s, i = 0) {
 
   card.onclick = () => { location.hash = `#/series/${s.slug}`; };
   return card;
+}
+
+function renderBookCard(b, i = 0) {
+  const c = document.createElement('div');
+  c.className = 'card';
+  c.style.animationDelay = `${Math.min(i * 20, 400)}ms`;
+  c.innerHTML = `
+    ${coverImg(b, 300, '')}
+    <div class="title">${esc(b.title)}</div>
+    <div class="sub">${esc((b.authors || []).join(', '))}</div>
+  `;
+  if (b.comment) attachPreview(c, b.comment, b.title);
+  c.onclick = () => { location.hash = `#/standalone/${b.id}`; };
+  return c;
 }
 
 function renderSeriesList(app) {
@@ -437,6 +456,7 @@ function renderSeriesDetail(app, slug, specificBookId) {
         // Back to list: remove book id from URL
         history.replaceState(null, '', `#/series/${slug}`);
         render();
+        window.scrollTo(0, 0);
       };
 
       const prevBtn = wrap.querySelector('.nav-btn[data-dir="prev"]');
@@ -475,10 +495,11 @@ function renderSeriesDetail(app, slug, specificBookId) {
           <div class="sbi-meta">${b.year || ''}${b.type ? ' · ' + esc(b.type) : ''}</div>
         </div>
       `;
-      item.onclick = () => {
+        item.onclick = () => {
         // Navigate to synopsis view: add book id to URL
         history.replaceState(null, '', `#/series/${slug}/${b.id}`);
         render();
+        window.scrollTo(0, 0);
       };
       listWrap.appendChild(item);
     });
@@ -962,36 +983,97 @@ function renderWall(app) {
 }
 
 /* ============ Render / router ============ */
+function hasActiveFilters() {
+  const q = document.getElementById('search').value.trim();
+  const author = document.getElementById('filter-author').value;
+  const type = document.getElementById('filter-type').value;
+  const year = document.getElementById('filter-year').value;
+  return !!(q || author || type || year);
+}
+
+function renderSearchResults(app) {
+  const clearBtn = document.createElement('button');
+  clearBtn.className = 'clear-filters-btn';
+  clearBtn.textContent = 'Clear search & filters';
+  clearBtn.onclick = () => {
+    document.getElementById('search').value = '';
+    document.getElementById('filter-author').value = '';
+    document.getElementById('filter-type').value = '';
+    document.getElementById('filter-year').value = '';
+    render();
+  };
+  app.appendChild(clearBtn);
+
+  const seriesList = getFilteredSortedSeries();
+  const standaloneList = getFilteredSortedStandalones();
+
+  if (seriesList.length) {
+    const h = document.createElement('div');
+    h.className = 'section-title';
+    h.textContent = `Series (${seriesList.length})`;
+    app.appendChild(h);
+    const g = document.createElement('div');
+    g.className = 'grid';
+    seriesList.forEach((s, i) => g.appendChild(renderSeriesCard(s, i)));
+    app.appendChild(g);
+  }
+
+  if (standaloneList.length) {
+    const h = document.createElement('div');
+    h.className = 'section-title';
+    h.textContent = `Standalones (${standaloneList.length})`;
+    app.appendChild(h);
+    const g = document.createElement('div');
+    g.className = 'grid';
+    standaloneList.forEach((b, i) => g.appendChild(renderBookCard(b, i)));
+    app.appendChild(g);
+  }
+
+  if (!seriesList.length && !standaloneList.length) {
+    const e = document.createElement('p');
+    e.className = 'empty-state';
+    e.textContent = 'No series or books match your search/filters.';
+    app.appendChild(e);
+  }
+}
+
 function render() {
   hidePreview();
   const { parts, tab } = parseRoute();
   const app = document.getElementById('app');
-  
+  const headerEl = document.querySelector('header');
+  if (headerEl) headerEl.classList.remove('mobile-hidden');
+
   const isSeriesDetail = tab === 'series' && !!parts[1];
+  const isReadingDetail = (tab === 'series' && !!parts[1])
+    || (tab === 'standalone' && !!parts[1]);
   document.documentElement.classList.toggle('series-detail-active', isSeriesDetail);
   document.body.classList.toggle('series-detail-active', isSeriesDetail);
+  document.body.classList.toggle('reading-detail', isReadingDetail);
+
+  const isDetail = isReadingDetail
+    || (tab === 'author' && !!parts[1])
+    || (tab === 'tags' && !!parts[1]);
+
+  const wasDetail = state._lastIsDetail;
+  state._lastIsDetail = isDetail;
 
   const tabChanged = state._lastTab !== tab;
   state._lastTab = tab;
   if (tabChanged) {
-    const h = document.querySelector('header');
-    if (h) h.classList.remove('filters-open');
+    if (headerEl) headerEl.classList.remove('filters-open', 'search-open');
     app.classList.remove('view-enter');
     void app.offsetWidth;
     app.classList.add('view-enter');
   }
 
+  if (isDetail && !wasDetail && headerEl) {
+    headerEl.classList.remove('filters-open', 'search-open');
+  }
+
   app.innerHTML = '';
 
-  const isDetail = (tab === 'series' && parts[1])
-    || tab === 'standalone'
-    || (tab === 'author' && parts[1])
-    || (tab === 'tags' && parts[1]);
-
   document.body.classList.toggle('detail-active', isDetail);
-  const headerEl = document.querySelector('header');
-  if (headerEl && isDetail) headerEl.classList.remove('filters-open');
-
   document.getElementById('list-toolbar').style.display = isDetail ? 'none' : '';
   document.getElementById('detail-toolbar').style.display = isDetail ? '' : 'none';
 
@@ -1009,6 +1091,12 @@ function render() {
   const activeTab = tabMap[tab] || tab;
   document.querySelectorAll('.tabs a').forEach(a =>
     a.classList.toggle('active', a.dataset.tab === activeTab));
+
+  // Any active search/filter shows unified results across series + standalones
+  if (hasActiveFilters() && !isReadingDetail) {
+    renderSearchResults(app);
+    return;
+  }
 
   if (tab === 'series' && parts[1]) return renderSeriesDetail(app, parts[1], parts[2]);
   if (tab === 'series' || !tab) return renderSeriesList(app);
@@ -1029,12 +1117,19 @@ function render() {
 function bindEvents() {
   document.getElementById('theme-toggle').onclick = toggleTheme;
 
-    // Mobile search / filter panel toggles
+  // Mobile search / filter panel toggles (distinct panels)
   const headerEl = document.querySelector('header');
-  const toggleFilters = (focusSearch) => {
+  const closeMobilePanels = () => {
     if (!headerEl) return;
-    const open = headerEl.classList.toggle('filters-open');
-    if (open && focusSearch) {
+    headerEl.classList.remove('filters-open', 'search-open');
+  };
+  const toggleMobilePanel = (panel) => {
+    if (!headerEl) return;
+    const cls = panel === 'search' ? 'search-open' : 'filters-open';
+    const other = panel === 'search' ? 'filters-open' : 'search-open';
+    headerEl.classList.remove(other);
+    const open = headerEl.classList.toggle(cls);
+    if (open && panel === 'search') {
       const search = document.getElementById('search');
       if (search) setTimeout(() => search.focus(), 50);
     }
@@ -1046,24 +1141,25 @@ function bindEvents() {
   if (mSearchBtn) {
     mSearchBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      toggleFilters(true);
+      toggleMobilePanel('search');
     });
   }
   if (mFilterBtn) {
     mFilterBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      toggleFilters(false);
+      toggleMobilePanel('filters');
     });
   }
 
   document.addEventListener('click', (e) => {
-    if (!headerEl || !headerEl.classList.contains('filters-open')) return;
+    if (!headerEl) return;
+    if (!headerEl.classList.contains('filters-open') && !headerEl.classList.contains('search-open')) return;
     if (e.target.closest('header')) return;
-    headerEl.classList.remove('filters-open');
+    closeMobilePanels();
   });
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && headerEl) headerEl.classList.remove('filters-open');
+    if (e.key === 'Escape') closeMobilePanels();
   });
 
   document.getElementById('sort').addEventListener('change', render);
@@ -1077,7 +1173,13 @@ function bindEvents() {
   document.getElementById('filter-author').addEventListener('change', render);
   document.getElementById('filter-type').addEventListener('change', render);
   document.getElementById('filter-year').addEventListener('change', render);
-  window.addEventListener('hashchange', render);
+  window.addEventListener('hashchange', () => {
+    closeMobilePanels();
+    const h = document.querySelector('header');
+    if (h) h.classList.remove('mobile-hidden');
+    window.scrollTo(0, 0);
+    render();
+  });
   window.addEventListener('scroll', hidePreview, true);
   window.addEventListener('resize', hidePreview);
 
@@ -1127,7 +1229,8 @@ function bindEvents() {
       const headerEl = document.querySelector('header');
       if (!headerEl) { ticking = false; return; }
       // Never hide if filters panel is open
-      if (headerEl.classList.contains('filters-open')) {
+      if (headerEl.classList.contains('filters-open') || headerEl.classList.contains('search-open')) {
+        
         headerEl.classList.remove('mobile-hidden');
       } else if (y > 120 && y > lastScrollY + 10) {
         headerEl.classList.add('mobile-hidden');
