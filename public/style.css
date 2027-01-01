@@ -1999,3 +1999,372 @@ body.m-sheet-open {
   font-size: 10px;
   margin-left: 3px;
 }
+
+/* ============================================================
+   MOBILE SEARCH: compact floating bar + expandable More options
+   ============================================================ */
+
+@media (max-width: 720px) {
+  /* Only lock background scrolling when advanced options are expanded */
+  body.m-sheet-open {
+    overflow: auto !important;
+  }
+  body.m-sheet-open.m-sheet-expanded {
+    overflow: hidden !important;
+  }
+
+  /* Search sheet replaces the header while open */
+  body.m-sheet-open header {
+    display: none !important;
+  }
+  
+  /* Give results room below the floating bar when search is open in simple mode */
+  body.m-sheet-open #app {
+    padding-top: calc(var(--m-sheet-h, 124px) + 8px);
+  }
+
+  /* Floating top sheet (not full screen unless expanded) */
+  .m-filter-sheet {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: auto;
+    z-index: 300;
+    background: var(--bg-elev);
+    border-bottom: 1px solid var(--line);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
+    display: flex;
+    flex-direction: column;
+    max-height: 88vh;
+    overflow: hidden;
+    border-radius: 0 0 14px 14px;
+  }
+
+  .m-sheet-topbar {
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 8px;
+    border-bottom: none;
+    box-shadow: none;
+  }
+
+  /* Hide filter body by default */
+  .m-filter-sheet .m-sheet-body {
+    display: none;
+  }
+
+  /* Show filter body only when advanced is open */
+  .m-filter-sheet.advanced-open .m-sheet-body {
+    display: block;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 4px 12px 24px;
+    border-top: 1px solid var(--line-soft);
+  }
+
+  .m-filter-sheet.advanced-open .m-sheet-topbar {
+    border-bottom: 1px solid var(--line-soft);
+  }
+
+  /* More options toggle row */
+  .m-sheet-more-row {
+    margin-top: 8px;
+    display: flex;
+    align-items: center;
+  }
+
+  .m-more-options-btn {
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 1.4px;
+    text-transform: uppercase;
+    color: var(--gold-bright);
+    background: transparent;
+    border: none;
+    padding: 6px 2px;
+    min-height: 32px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+  }
+  [data-theme="light"] .m-more-options-btn {
+    color: var(--accent);
+  }
+  .m-more-options-btn:active {
+    opacity: 0.75;
+  }
+  .m-more-arrow {
+    font-size: 10px;
+    line-height: 1;
+    transition: transform .15s ease;
+  }
+  .m-filter-sheet.advanced-open .m-more-arrow {
+    transform: rotate(180deg);
+  }
+
+  /* Keep backdrop only for expanded mode */
+  .m-sheet-backdrop {
+    background: rgba(0, 0, 0, 0.52);
+    backdrop-filter: blur(1px);
+    -webkit-backdrop-filter: blur(1px);
+  }
+
+  /* Slightly tighten topbar actions */
+  .m-sheet-actions-row {
+    margin-top: 8px;
+  }
+}
+
+/* ============================================================
+   PREMIUM MOTION & DESKTOP QOL (append to style.css)
+   ============================================================ */
+
+:root {
+  --focus-ring: rgba(201, 169, 97, 0.35);
+  --card-hover-shadow: 0 16px 36px rgba(0, 0, 0, .12), 0 2px 8px rgba(0, 0, 0, .05);
+  --preview-bg: rgba(255, 253, 248, 0.92);
+}
+[data-theme="dark"] {
+  --focus-ring: rgba(212, 175, 55, 0.35);
+  --card-hover-shadow: 0 18px 46px rgba(0, 0, 0, .58), 0 0 24px rgba(212, 175, 55, .16);
+  --preview-bg: rgba(20, 18, 16, 0.9);
+}
+
+html { text-rendering: optimizeLegibility; }
+::selection { background: var(--gold); color: #1a1510; }
+[data-theme="light"] ::selection { background: var(--accent); color: #fff; }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+/* Companion fix for mobile floating sheet: hide header while open */
+@media (max-width: 720px) {
+  body.m-sheet-open header { display: none !important; }
+}
+
+/* Desktop scrollbars + stable gutter (prevents layout jump when detail locks scroll) */
+@media (min-width: 721px) {
+  html { scrollbar-gutter: stable; }
+  html, body, .series-list, .synopsis-content {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar) transparent;
+  }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar);
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--gold);
+    background-clip: padding-box;
+  }
+}
+
+/* Header glass state on desktop scroll */
+@media (min-width: 721px) {
+  header {
+    transition: background-color .3s ease, border-color .3s ease, box-shadow .3s ease;
+  }
+  header.scrolled { box-shadow: 0 10px 34px rgba(0, 0, 0, .09); }
+  [data-theme="dark"] header.scrolled { box-shadow: 0 10px 34px rgba(0, 0, 0, .5); }
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    header.scrolled {
+      background: var(--preview-bg);
+      -webkit-backdrop-filter: blur(14px) saturate(1.25);
+      backdrop-filter: blur(14px) saturate(1.25);
+    }
+  }
+}
+
+/* Animated tab underline */
+.tabs a {
+  position: relative;
+  border-bottom-color: transparent !important;
+}
+.tabs a::after {
+  content: '';
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: left center;
+  opacity: .5;
+  transition: transform .3s cubic-bezier(.22, 1, .36, 1), opacity .2s ease;
+  pointer-events: none;
+}
+.tabs a.active { border-color: transparent !important; }
+.tabs a.active::after { transform: scaleX(1); opacity: 1; }
+@media (hover: hover) {
+  .tabs a:hover::after { transform: scaleX(.55); opacity: .5; }
+  .tabs a.active:hover::after { transform: scaleX(1); opacity: 1; }
+}
+
+/* Refined card entrance + live-update animations */
+@keyframes cardIn {
+  from { opacity: 0; transform: translateY(12px) scale(.985); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+.card { animation: cardIn .46s cubic-bezier(.22, 1, .36, 1) backwards; }
+
+@keyframes cardLiveIn {
+  from { opacity: 0; transform: translateY(6px) scale(.99); }
+  to   { opacity: 1; transform: none; }
+}
+#app.live-view .card {
+  animation: cardLiveIn .26s cubic-bezier(.22, 1, .36, 1) both !important;
+  animation-delay: 0s !important;
+}
+#app.live-view .card.flip-moving { animation: none !important; }
+
+/* Image fade-in when covers finish loading */
+img.img-pending { opacity: 0; }
+img.img-loaded { animation: imgFadeIn .55s cubic-bezier(.22, 1, .36, 1) both; }
+@keyframes imgFadeIn {
+  from { opacity: 0; filter: blur(4px); }
+  to   { opacity: 1; filter: blur(0); }
+}
+
+/* Cover-stack subtle 3D tilt (class added by JS on desktop pointer) */
+.cover-stack {
+  transition: transform .34s cubic-bezier(.22, 1, .36, 1);
+  transform-origin: center;
+}
+.cover-stack.tilting {
+  transition: transform .08s linear;
+  will-change: transform;
+  transform: perspective(900px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+}
+
+/* Desktop hover / press micro-interactions */
+@media (min-width: 721px) and (hover: hover) {
+  .card {
+    transition: transform .34s cubic-bezier(.22, 1, .36, 1),
+                box-shadow .34s cubic-bezier(.22, 1, .36, 1),
+                border-color .24s ease;
+  }
+  .card:hover {
+    transform: translateY(-4px);
+    box-shadow: var(--card-hover-shadow);
+    border-color: var(--gold);
+  }
+  .card:active {
+    transform: translateY(-1px) scale(.995);
+    transition-duration: .08s;
+  }
+  .card::before {
+    transition: opacity .28s ease, transform .4s cubic-bezier(.22, 1, .36, 1);
+  }
+  .card:hover::before { opacity: 1; transform: translate(1px, -1px); }
+  .cover-stack img {
+    transition: transform .34s cubic-bezier(.22, 1, .36, 1),
+                box-shadow .3s ease, border-color .25s ease;
+  }
+
+  .nav-btn, #sort-dir, .toolbar button, .m-sheet-btn, .tag-chip, .m-chip {
+    transition: border-color .2s ease, color .2s ease, background-color .2s ease,
+                transform .18s cubic-bezier(.22, 1, .36, 1), box-shadow .2s ease;
+  }
+  .nav-btn:hover:not(:disabled),
+  #sort-dir:hover {
+    transform: translateY(-1px);
+  }
+  .nav-btn:active:not(:disabled),
+  #sort-dir:active,
+  .tag-chip:active,
+  .m-chip:active,
+  .m-sheet-btn:active {
+    transform: scale(.97);
+  }
+  .tag-chip:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, .08);
+  }
+  [data-theme="dark"] .tag-chip:hover {
+    box-shadow: 0 6px 18px rgba(0, 0, 0, .4);
+  }
+
+  .author-row {
+    transition: background-color .2s ease,
+                padding-left .24s cubic-bezier(.22, 1, .36, 1);
+  }
+  .author-row:hover { padding-left: 8px; }
+}
+
+.toolbar input:focus,
+.toolbar select:focus,
+.toolbar button:focus {
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+/* Refined hover preview */
+.card-preview {
+  width: 336px;
+  border-radius: 12px;
+  padding: 16px 18px;
+  background: var(--bg-elev);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, .22), 0 2px 8px rgba(0, 0, 0, .08);
+  animation: previewFadeIn .22s cubic-bezier(.22, 1, .36, 1);
+}
+[data-theme="dark"] .card-preview {
+  box-shadow: 0 22px 60px rgba(0, 0, 0, .65), 0 0 24px rgba(212, 175, 55, .12);
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .card-preview {
+    background: var(--preview-bg);
+    -webkit-backdrop-filter: blur(16px) saturate(1.25);
+    backdrop-filter: blur(16px) saturate(1.25);
+  }
+}
+@keyframes previewFadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.card-preview .preview-title { margin-bottom: 8px; }
+.card-preview .preview-body { line-height: 1.62; }
+
+/* Desktop series pane enter animation */
+@keyframes paneEnter {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.series-selected.series-pane-enter {
+  animation: paneEnter .32s cubic-bezier(.22, 1, .36, 1) both;
+}
+
+/* View Transitions: animate only #app, keep header stable */
+#app { view-transition-name: app-view; }
+::view-transition-old(root),
+::view-transition-new(root) { animation: none; }
+::view-transition-group(app-view) { animation: none; }
+::view-transition-old(app-view),
+::view-transition-new(app-view) {
+  mix-blend-mode: normal;
+}
+::view-transition-old(app-view) {
+  animation: vtOut .16s ease-in both;
+}
+::view-transition-new(app-view) {
+  animation: vtIn .34s cubic-bezier(.22, 1, .36, 1) both;
+}
+@keyframes vtOut {
+  to { opacity: 0; transform: translateY(-4px); }
+}
+@keyframes vtIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@supports (view-transition-name: none) {
+  #app.view-enter { animation: none !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root),
+  ::view-transition-old(app-view),
+  ::view-transition-new(app-view),
+  ::view-transition-group(app-view) { animation: none !important; }
+}

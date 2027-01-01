@@ -14,6 +14,8 @@ const state = {
   selectedSeriesBookId: null,
   _lastTab: null,
   _lastIsDetail: null,
+  _lastRenderHash: null,
+  _vtCapturing: false,
   mobileFilters: {
     kind: 'all',
     status: 'any',
@@ -91,7 +93,7 @@ function attachPreview(card, html, title) {
   card.addEventListener('mouseenter', () => {
     previewTimer = setTimeout(
       () => showPreview(truncated, titleSafe, card.getBoundingClientRect()),
-      400
+      280
     );
   });
   card.addEventListener('mouseleave', hidePreview);
@@ -174,7 +176,7 @@ function coverImg(book, size, cls, lazy = true) {
     const letter = (book && book.title ? book.title.trim()[0] : '?')?.toUpperCase() || '?';
     return `<div class="cover-placeholder ${classes}" aria-hidden="true">${esc(letter)}</div>`;
   }
-  return `<img class="${classes}" src="${url}" alt="" ${loading} draggable="false">`;
+  return `<img class="${classes}" src="${url}" alt="" ${loading} decoding="async" draggable="false">`;
 }
 
 function parseRoute() {
@@ -229,11 +231,43 @@ function setBreadcrumb(segments) {
   });
 }
 
+function prefersReducedMotion() {
+  return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+}
+
+function debounce(fn, ms = 140) {
+  let t = null;
+  return (...args) => {
+    if (t) clearTimeout(t);
+    t = setTimeout(() => {
+      t = null;
+      fn(...args);
+    }, ms);
+  };
+}
+
 function selectSeriesBook(bookId) {
   const { parts } = parseRoute();
   if (parts[0] !== 'series' || !parts[1]) return;
   const slug = parts[1];
   const isMobile = window.matchMedia('(max-width: 720px)').matches;
+
+  // Desktop: update only the right pane for buttery navigation
+  if (!isMobile) {
+    const s = state.series.find(x => x.slug === slug);
+    const sel = state.books[bookId];
+    if (s && sel && s.books.includes(bookId)) {
+      const ordered = s.books
+        .map(id => state.books[id]).filter(Boolean)
+        .sort((a, b) => (a.series_index ?? 9999) - (b.series_index ?? 9999));
+      state.selectedSeriesBookId = bookId;
+      history.replaceState(null, '', `#/series/${slug}/${bookId}`);
+      state._lastRenderHash = location.hash || '#/';
+      updateDesktopSeriesSelection(s, ordered, sel);
+      return;
+    }
+  }
+
   const listEl = document.querySelector('.series-list');
   const scrollTop = listEl ? listEl.scrollTop : 0;
   state.selectedSeriesBookId = bookId;
@@ -247,6 +281,40 @@ function selectSeriesBook(bookId) {
       if (nl) nl.scrollTop = scrollTop;
     });
   }
+}
+
+function updateDesktopSeriesSelection(s, ordered, sel) {
+  const rightExisting = document.querySelector('.series-selected');
+  if (!rightExisting) { render(); return; }
+  hidePreview();
+
+  const items = document.querySelectorAll('.series-list .book-item');
+  items.forEach((el, idx) => {
+    const match = ordered[idx] && ordered[idx].id === sel.id;
+    el.classList.toggle('selected', match);
+  });
+
+  const newRight = buildSeriesRightContent(s, ordered, sel);
+  newRight.classList.add('series-pane-enter');
+  rightExisting.replaceWith(newRight);
+
+  setBreadcrumb([
+    { label: 'Series', href: '#/' },
+    { label: s.name, href: `#/series/${s.slug}` },
+    { label: sel.title, href: null },
+  ]);
+
+  wireImageFades(newRight);
+
+  requestAnimationFrame(() => {
+    const selectedEl = document.querySelector('.series-list .book-item.selected');
+    if (selectedEl) {
+      selectedEl.scrollIntoView({
+        block: 'nearest',
+        behavior: prefersReducedMotion() ? 'auto' : 'smooth'
+      });
+    }
+  });
 }
 
 /* ============ Theme ============ */
@@ -446,9 +514,10 @@ function renderSeriesMosaic(s) {
   return `<div class="cover-stack">${back}${mid}${front}</div>`;
 }
 
-function renderSeriesCard(s, i = 0) {
+function renderSeriesCard(s, i = 0, keyPrefix = 'series') {
   const card = document.createElement('div');
   card.className = 'card';
+  card.dataset.cardKey = `${keyPrefix}:${s.slug}`;
   card.style.animationDelay = `${Math.min(i * 20, 400)}ms`;
 
   const gapCount = (s.gaps && s.gaps.length) || 0;
@@ -475,9 +544,10 @@ function renderSeriesCard(s, i = 0) {
   return card;
 }
 
-function renderBookCard(b, i = 0) {
+function renderBookCard(b, i = 0, keyPrefix = 'book') {
   const c = document.createElement('div');
   c.className = 'card';
+  c.dataset.cardKey = `${keyPrefix}:${b.id}`;
   c.style.animationDelay = `${Math.min(i * 20, 400)}ms`;
   c.innerHTML = `
     ${coverImg(b, 300, '')}
@@ -498,7 +568,7 @@ function renderSeriesList(app) {
     h.className = 'section-title'; h.textContent = 'Featured';
     app.appendChild(h);
     const g = document.createElement('div'); g.className = 'grid';
-    featured.forEach((s, i) => g.appendChild(renderSeriesCard(s, i)));
+    featured.forEach((s, i) => g.appendChild(renderSeriesCard(s, i, 'featured')));
     app.appendChild(g);
 
     const h2 = document.createElement('div');
@@ -519,6 +589,55 @@ function renderSeriesList(app) {
 }
 
 /* ============ Series detail ============ */
+function buildSeriesRightContent(s, ordered, sel) {
+  const idx = ordered.findIndex(b => b.id === sel.id);
+  const prev = idx > 0 ? ordered[idx - 1] : null;
+  const next = idx < ordered.length - 1 ? ordered[idx + 1] : null;
+
+  const right = document.createElement('div');
+  right.className = 'series-selected';
+
+  const idxLabel = sel.series_index != null ? `#${sel.series_index}` : '';
+  const metaParts = [];
+  if (sel.year) metaParts.push(sel.year);
+  if (sel.type) metaParts.push(sel.type);
+  const tags = (sel.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join('');
+  const commentHtml = sel.comment && sel.comment.trim()
+    ? sel.comment
+    : '<p style="color:var(--muted);font-style:italic;margin:0">No synopsis available.</p>';
+
+  right.innerHTML = `
+    <div class="series-selected-header">
+      ${coverImg(sel, 300, '', false)}
+      <div>
+        <h2>${esc(sel.title)}</h2>
+        <div class="meta">
+          ${idxLabel ? `<div class="index-badge">${idxLabel}</div>` : ''}
+          <div>${esc(sel.authors.join(', '))}</div>
+          ${metaParts.length ? `<div>${esc(metaParts.join(' · '))}</div>` : ''}
+          ${tags ? `<div style="margin-top:6px">${tags}</div>` : ''}
+        </div>
+      </div>
+    </div>
+    <div class="series-nav">
+      <button class="nav-btn" data-dir="prev" ${prev ? '' : 'disabled'}>
+        ${prev ? `← ${esc(prev.title)}` : '← Start'}
+      </button>
+      <button class="nav-btn" data-dir="next" ${next ? '' : 'disabled'}>
+        ${next ? `${esc(next.title)} →` : 'End →'}
+      </button>
+    </div>
+    <h3 class="section">Synopsis</h3>
+    <div class="synopsis-content">${commentHtml}</div>
+  `;
+
+  const prevBtn = right.querySelector('.nav-btn[data-dir="prev"]');
+  const nextBtn = right.querySelector('.nav-btn[data-dir="next"]');
+  if (prev && prevBtn) prevBtn.onclick = () => selectSeriesBook(prev.id);
+  if (next && nextBtn) nextBtn.onclick = () => selectSeriesBook(next.id);
+  return right;
+}
+
 function renderSeriesDetail(app, slug, specificBookId) {
   const s = state.series.find(x => x.slug === slug);
   if (!s) { app.innerHTML = '<p class="empty-state">Series not found.</p>'; return; }
@@ -537,7 +656,6 @@ function renderSeriesDetail(app, slug, specificBookId) {
 
   /* ---------- MOBILE: two separate views ---------- */
   if (isMobile) {
-    // View 2: synopsis view (URL has a book ID)
     if (specificBookId) {
       const sel = state.books[specificBookId];
       if (!sel) { app.innerHTML = '<p class="empty-state">Book not found.</p>'; return; }
@@ -560,7 +678,7 @@ function renderSeriesDetail(app, slug, specificBookId) {
       wrap.innerHTML = `
         <button class="m-back-btn" id="m-back-to-list">← ${esc(s.name)}</button>
         <div class="m-syn-header">
-          ${coverImg(sel, 300, 'm-syn-cover')}
+          ${coverImg(sel, 300, 'm-syn-cover', false)}
           <div class="m-syn-meta">
             <h2>${esc(sel.title)}</h2>
             <div class="m-syn-author">${esc(sel.authors.join(', '))}</div>
@@ -601,7 +719,6 @@ function renderSeriesDetail(app, slug, specificBookId) {
       return;
     }
 
-    // View 1: list view (no book ID in URL)
     const listWrap = document.createElement('div');
     listWrap.className = 'm-series-list-view';
 
@@ -613,6 +730,7 @@ function renderSeriesDetail(app, slug, specificBookId) {
     ordered.forEach(b => {
       const item = document.createElement('div');
       item.className = 'book-item m-book-card';
+      item.dataset.bookId = b.id;
       const idxLabel = b.series_index != null ? `#${b.series_index}` : '';
       item.innerHTML = `
         ${coverImg(b, 100, '', true)}
@@ -648,6 +766,7 @@ function renderSeriesDetail(app, slug, specificBookId) {
   ordered.forEach(b => {
     const item = document.createElement('div');
     item.className = 'book-item' + (b.id === state.selectedSeriesBookId ? ' selected' : '');
+    item.dataset.bookId = b.id;
     const idxLabel = b.series_index != null ? `#${b.series_index}` : '';
     item.innerHTML = `
       ${coverImg(b, 100, '', true)}
@@ -664,51 +783,8 @@ function renderSeriesDetail(app, slug, specificBookId) {
 
   const sel = state.books[state.selectedSeriesBookId];
   if (!sel) { app.innerHTML = '<p class="empty-state">Book not found.</p>'; return; }
-  const idx = ordered.findIndex(b => b.id === sel.id);
-  const prev = idx > 0 ? ordered[idx - 1] : null;
-  const next = idx < ordered.length - 1 ? ordered[idx + 1] : null;
 
-  const right = document.createElement('div');
-  right.className = 'series-selected';
-  const idxLabel = sel.series_index != null ? `#${sel.series_index}` : '';
-  const metaParts = [];
-  if (sel.year) metaParts.push(sel.year);
-  if (sel.type) metaParts.push(sel.type);
-  const tags = (sel.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join('');
-  const commentHtml = sel.comment && sel.comment.trim()
-    ? sel.comment
-    : '<p style="color:var(--muted);font-style:italic;margin:0">No synopsis available.</p>';
-
-  right.innerHTML = `
-    <div class="series-selected-header">
-      ${coverImg(sel, 300, '')}
-      <div>
-        <h2>${esc(sel.title)}</h2>
-        <div class="meta">
-          ${idxLabel ? `<div class="index-badge">${idxLabel}</div>` : ''}
-          <div>${esc(sel.authors.join(', '))}</div>
-          ${metaParts.length ? `<div>${esc(metaParts.join(' · '))}</div>` : ''}
-          ${tags ? `<div style="margin-top:6px">${tags}</div>` : ''}
-        </div>
-      </div>
-    </div>
-    <div class="series-nav">
-      <button class="nav-btn" data-dir="prev" ${prev ? '' : 'disabled'}>
-        ${prev ? `← ${esc(prev.title)}` : '← Start'}
-      </button>
-      <button class="nav-btn" data-dir="next" ${next ? '' : 'disabled'}>
-        ${next ? `${esc(next.title)} →` : 'End →'}
-      </button>
-    </div>
-    <h3 class="section">Synopsis</h3>
-    <div class="synopsis-content">${commentHtml}</div>
-  `;
-
-  const prevBtn = right.querySelector('.nav-btn[data-dir="prev"]');
-  const nextBtn = right.querySelector('.nav-btn[data-dir="next"]');
-  if (prev && prevBtn) prevBtn.onclick = () => selectSeriesBook(prev.id);
-  if (next && nextBtn) nextBtn.onclick = () => selectSeriesBook(next.id);
-
+  const right = buildSeriesRightContent(s, ordered, sel);
   layout.appendChild(right);
   app.appendChild(layout);
 
@@ -751,7 +827,7 @@ function renderStandaloneDetail(app, id) {
 
   layout.innerHTML = `
     <div class="detail-left">
-      ${coverImg(b, 300, 'detail-cover')}
+      ${coverImg(b, 300, 'detail-cover', false)}
       <h2>${esc(b.title)}</h2>
       <div class="meta">
         <div>${esc((b.authors || []).join(', '))}</div>
@@ -950,7 +1026,7 @@ function renderHallOfFame(app) {
       item.className = 'hall-item';
       item.innerHTML = `
         <div class="hall-rank">${i + 1}</div>
-        <div class="cover-stack">${coverImg(b, 300, 'front')}</div>
+        <div class="cover-stack">${coverImg(b, 300, 'front', false)}</div>
         <div class="title">${esc(b.title)}</div>
         <div class="sub">${esc((b.authors || []).join(', '))}</div>
         ${entry.note ? `<div class="hall-note">${esc(entry.note)}</div>` : ''}
@@ -1025,7 +1101,7 @@ function renderWall(app) {
       const wrap = document.createElement('div');
       wrap.className = 'wall-item' + (b.accent ? ` accent-${b.accent}` : '');
       wrap.innerHTML = `
-        <img loading="lazy" src="${coverUrl(b, 100)}" alt="${esc(b.title)}" draggable="false">
+        <img loading="lazy" decoding="async" src="${coverUrl(b, 100)}" alt="${esc(b.title)}" draggable="false">
         <div class="wall-title">${esc(b.title)}</div>
       `;
       wrap.onclick = () => { location.hash = `#/standalone/${b.id}`; };
@@ -1046,7 +1122,7 @@ function renderWall(app) {
       const wrap = document.createElement('div');
       wrap.className = 'wall-item' + (book.accent ? ` accent-${book.accent}` : '');
       wrap.innerHTML = `
-        <img loading="lazy" src="${coverUrl(book, 100)}" alt="${esc(book.title)}" draggable="false">
+        <img loading="lazy" decoding="async" src="${coverUrl(book, 100)}" alt="${esc(book.title)}" draggable="false">
         <div class="wall-title">${esc(book.title)}</div>
       `;
       wrap.onclick = () => {
@@ -1107,7 +1183,7 @@ function renderSearchResults(app) {
   }
 }
 
-function render() {
+function renderView() {
   hidePreview();
   const { parts, tab } = parseRoute();
   const app = document.getElementById('app');
@@ -1128,13 +1204,10 @@ function render() {
 
   const wasDetail = state._lastIsDetail;
   state._lastIsDetail = isDetail;
-
-  const tabChanged = state._lastTab !== tab;
   state._lastTab = tab;
-  if (tabChanged) {
-    app.classList.remove('view-enter');
-    void app.offsetWidth;
-    app.classList.add('view-enter');
+
+  if (isDetail && !wasDetail && headerEl) {
+    headerEl.classList.remove('filters-open', 'search-open');
   }
 
   app.innerHTML = '';
@@ -1178,6 +1251,103 @@ function render() {
   app.innerHTML = '<p class="empty-state">Not found.</p>';
 }
 
+/* ---------- FLIP + live render wrapper ---------- */
+function captureCardRects() {
+  const map = new Map();
+  const app = document.getElementById('app');
+  if (!app) return map;
+  app.querySelectorAll('[data-card-key]').forEach(el => {
+    const key = el.dataset.cardKey;
+    if (!map.has(key)) map.set(key, el.getBoundingClientRect());
+  });
+  return map;
+}
+
+function animateCardFlip(oldRects) {
+  const app = document.getElementById('app');
+  if (!app) return;
+  const moved = [];
+
+  app.querySelectorAll('[data-card-key]').forEach(el => {
+    const old = oldRects.get(el.dataset.cardKey);
+    if (!old) return; // new card: gets live fade animation
+    el.classList.add('flip-moving');
+
+    const now = el.getBoundingClientRect();
+    const dx = old.left - now.left;
+    const dy = old.top - now.top;
+    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
+
+    el.style.transform = `translate(${dx}px, ${dy}px)`;
+    el.style.transition = 'none';
+    moved.push(el);
+  });
+
+  if (!moved.length) return;
+  void app.offsetWidth;
+
+  requestAnimationFrame(() => {
+    moved.forEach(el => {
+      el.style.transition = 'transform .42s cubic-bezier(.22, 1, .36, 1)';
+      el.style.transform = '';
+    });
+  });
+
+  setTimeout(() => {
+    moved.forEach(el => {
+      el.style.transition = '';
+      el.style.transform = '';
+    });
+  }, 500);
+}
+
+function render() {
+  const hash = location.hash || '#/';
+  const isLive = state._lastRenderHash === hash;
+  state._lastRenderHash = hash;
+
+  const app = document.getElementById('app');
+  if (app) app.classList.toggle('live-view', isLive);
+
+  const oldRects = isLive ? captureCardRects() : null;
+
+  renderView();
+
+  if (isLive && oldRects && oldRects.size) {
+    animateCardFlip(oldRects);
+  }
+
+  if (app && !isLive) {
+    app.classList.remove('view-enter');
+    if (state._vtCapturing) {
+      // Prevent card entrance animations from being captured invisibly
+      app.querySelectorAll('.card').forEach(el => { el.style.animation = 'none'; });
+    } else {
+      void app.offsetWidth;
+      app.classList.add('view-enter');
+    }
+  }
+
+  if (document.body.classList.contains('m-sheet-open')) {
+    updateMobileSheetHeight();
+  }
+}
+
+function renderRoute() {
+  const run = () => {
+    window.scrollTo(0, 0);
+    render();
+  };
+  const canVT = typeof document.startViewTransition === 'function' && !prefersReducedMotion();
+  if (!canVT) { run(); return; }
+
+  document.startViewTransition(() => {
+    state._vtCapturing = true;
+    try { run(); }
+    finally { state._vtCapturing = false; }
+  });
+}
+
 /* ============ Mobile unified filter sheet ============ */
 let _mSheetBuilt = false;
 let _mTagDrawerMode = null;
@@ -1208,6 +1378,12 @@ function ensureMobileSheet() {
           <button type="button" id="m-sheet-clear" class="m-sheet-btn m-sheet-clear">Clear</button>
           <button type="button" id="m-sheet-done" class="m-sheet-btn m-sheet-done">Done</button>
         </div>
+      </div>
+      <div class="m-sheet-more-row">
+        <button type="button" id="m-more-options-btn" class="m-more-options-btn" aria-expanded="false">
+          <span id="m-more-options-label">More options</span>
+          <span class="m-more-arrow">▼</span>
+        </button>
       </div>
     </div>
     <div class="m-sheet-body">
@@ -1322,12 +1498,18 @@ function ensureMobileSheet() {
     });
   }
 
-  // Bind events
+  // Debounced mobile search input
   const searchInput = document.getElementById('m-sheet-search');
-  searchInput.addEventListener('input', () => {
-    document.getElementById('search').value = searchInput.value;
+  const debouncedSheetSearch = debounce(() => {
+    const desk = document.getElementById('search');
+    if (desk && desk.value !== searchInput.value) desk.value = searchInput.value;
     render();
     updateMobileCounts();
+  }, 140);
+  searchInput.addEventListener('input', () => {
+    const desk = document.getElementById('search');
+    if (desk) desk.value = searchInput.value;
+    debouncedSheetSearch();
   });
 
   document.getElementById('m-sheet-clear').onclick = clearAllFilters;
@@ -1417,7 +1599,19 @@ function ensureMobileSheet() {
     _mTagDrawerMode = null;
     renderMobileTagDrawer();
   };
-  backdrop.addEventListener('click', () => closeMobileSheet(false));
+  document.getElementById('m-more-options-btn').onclick = () => {
+    const sheetEl = document.getElementById('mobile-filter-sheet');
+    if (!sheetEl) return;
+    setMobileAdvanced(!sheetEl.classList.contains('advanced-open'));
+  };
+  backdrop.addEventListener('click', () => {
+    const sheetEl = document.getElementById('mobile-filter-sheet');
+    if (sheetEl && sheetEl.classList.contains('advanced-open')) {
+      setMobileAdvanced(false);
+    } else {
+      closeMobileSheet(false);
+    }
+  });
 }
 
 function updateMobileSortDirChips() {
@@ -1546,6 +1740,8 @@ function updateMobileCounts() {
   if (!el) return;
   const { seriesList, standaloneList } = getVisibleSearchResults();
   el.textContent = `${seriesList.length} series · ${standaloneList.length} book${standaloneList.length === 1 ? '' : 's'}`;
+  updateMobileMoreLabel();
+  updateMobileSheetHeight();
 }
 
 function updateMobileFilterIndicator() {
@@ -1586,17 +1782,77 @@ function clearAllFilters() {
   updateMobileFilterIndicator();
 }
 
+function hasAdvancedMobileFilters() {
+  const mf = state.mobileFilters || {};
+  return !!(
+    (mf.kind && mf.kind !== 'all') ||
+    (mf.status && mf.status !== 'any') ||
+    (mf.includeTags && mf.includeTags.length) ||
+    (mf.excludeTags && mf.excludeTags.length) ||
+    mf.yearFrom ||
+    mf.yearTo ||
+    (document.getElementById('filter-type')?.value) ||
+    (document.getElementById('filter-author')?.value) ||
+    (document.getElementById('filter-year')?.value)
+  );
+}
+
+function updateMobileMoreLabel() {
+  const label = document.getElementById('m-more-options-label');
+  const btn = document.getElementById('m-more-options-btn');
+  if (!label || !btn) return;
+  const active = hasAdvancedMobileFilters();
+  const sheet = document.getElementById('mobile-filter-sheet');
+  const open = sheet && sheet.classList.contains('advanced-open');
+  label.textContent = open
+    ? 'Fewer options'
+    : (active ? 'More options (active)' : 'More options');
+}
+
+function setMobileAdvanced(open) {
+  const sheet = document.getElementById('mobile-filter-sheet');
+  const backdrop = document.getElementById('mobile-sheet-backdrop');
+  const btn = document.getElementById('m-more-options-btn');
+  if (!sheet) return;
+
+  sheet.classList.toggle('advanced-open', open);
+  document.body.classList.toggle('m-sheet-expanded', open);
+  if (backdrop) backdrop.classList.toggle('hidden', !open);
+  if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+
+  updateMobileMoreLabel();
+  updateMobileSheetHeight();
+}
+
+function updateMobileSheetHeight() {
+  const sheet = document.getElementById('mobile-filter-sheet');
+  if (!sheet || sheet.classList.contains('hidden')) return;
+  if (sheet.classList.contains('advanced-open')) return;
+  const h = Math.ceil(sheet.getBoundingClientRect().height);
+  document.documentElement.style.setProperty('--m-sheet-h', h + 'px');
+}
+
 function openMobileSheet(focusSearch = true) {
   ensureMobileSheet();
   syncMobileSheetFromState();
+
   const backdrop = document.getElementById('mobile-sheet-backdrop');
   const sheet = document.getElementById('mobile-filter-sheet');
-  if (backdrop) backdrop.classList.remove('hidden');
-  if (sheet) sheet.classList.remove('hidden');
+  if (sheet) {
+    sheet.classList.remove('advanced-open');
+    sheet.classList.remove('hidden');
+  }
+  if (backdrop) backdrop.classList.add('hidden');
   document.body.classList.add('m-sheet-open');
+  document.body.classList.remove('m-sheet-expanded');
+
   const headerEl = document.querySelector('header');
   if (headerEl) headerEl.classList.remove('mobile-hidden');
+
+  setMobileAdvanced(false);
   updateMobileCounts();
+  updateMobileSheetHeight();
+
   if (focusSearch) {
     setTimeout(() => {
       const inp = document.getElementById('m-sheet-search');
@@ -1609,12 +1865,148 @@ function closeMobileSheet(scrollTop = false) {
   const backdrop = document.getElementById('mobile-sheet-backdrop');
   const sheet = document.getElementById('mobile-filter-sheet');
   if (backdrop) backdrop.classList.add('hidden');
-  if (sheet) sheet.classList.add('hidden');
-  document.body.classList.remove('m-sheet-open');
+  if (sheet) {
+    sheet.classList.add('hidden');
+    sheet.classList.remove('advanced-open');
+  }
+  document.body.classList.remove('m-sheet-open', 'm-sheet-expanded');
+  document.documentElement.style.removeProperty('--m-sheet-h');
   _mTagDrawerMode = null;
   renderMobileTagDrawer();
   if (scrollTop) window.scrollTo(0, 0);
   updateMobileFilterIndicator();
+}
+
+/* ============ Premium desktop motion helpers ============ */
+function wireImageFades(root = document) {
+  if (!root || !root.querySelectorAll) return;
+  root.querySelectorAll('img:not([data-fade-wired])').forEach(img => {
+    img.dataset.fadeWired = '1';
+    if (img.complete && img.naturalWidth > 0) return;
+    img.classList.add('img-pending');
+    const done = () => {
+      img.classList.remove('img-pending');
+      img.classList.add('img-loaded');
+      img.addEventListener('animationend', () => {
+        img.classList.remove('img-loaded');
+      }, { once: true });
+    };
+    img.addEventListener('load', done, { once: true });
+    img.addEventListener('error', done, { once: true });
+    if (img.complete && img.naturalWidth > 0) done();
+  });
+}
+
+function initImageFadeObserver() {
+  const app = document.getElementById('app');
+  if (!app) return;
+  wireImageFades(app);
+  let raf = null;
+  const obs = new MutationObserver(() => {
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      raf = null;
+      wireImageFades(app);
+    });
+  });
+  obs.observe(app, { childList: true, subtree: true });
+}
+
+function initHeaderScroll() {
+  const header = document.querySelector('header');
+  if (!header) return;
+  let ticking = false;
+  const update = () => {
+    ticking = false;
+    header.classList.toggle('scrolled', window.scrollY > 10);
+  };
+  window.addEventListener('scroll', () => {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(update);
+  }, { passive: true });
+  update();
+}
+
+function initCoverTilt() {
+  if (!window.matchMedia) return;
+  if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+  if (prefersReducedMotion()) return;
+
+  let activeStack = null;
+  let activeTarget = null;
+  let raf = null;
+  let lastX = 0;
+  let lastY = 0;
+
+  const reset = () => {
+    if (activeStack) {
+      activeStack.classList.remove('tilting');
+      activeStack.style.removeProperty('--tilt-x');
+      activeStack.style.removeProperty('--tilt-y');
+    }
+    activeStack = null;
+    activeTarget = null;
+  };
+
+  document.addEventListener('mousemove', (e) => {
+    const target = e.target && e.target.closest ? e.target.closest('.card, .hall-item') : null;
+    const stack = target && target.querySelector('.cover-stack');
+    if (!stack || target.classList.contains('flip-moving')) {
+      reset();
+      return;
+    }
+    if (activeStack !== stack) reset();
+    activeTarget = target;
+    activeStack = stack;
+    lastX = e.clientX;
+    lastY = e.clientY;
+
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      raf = null;
+      if (!activeStack || !activeTarget) return;
+      const r = activeTarget.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      const px = (lastX - r.left) / r.width - 0.5;
+      const py = (lastY - r.top) / r.height - 0.5;
+      activeStack.classList.add('tilting');
+      activeStack.style.setProperty('--tilt-y', `${(px * 4).toFixed(2)}deg`);
+      activeStack.style.setProperty('--tilt-x', `${(-py * 4).toFixed(2)}deg`);
+    });
+  }, { passive: true });
+
+  document.documentElement.addEventListener('mouseleave', reset);
+  window.addEventListener('scroll', reset, { passive: true, capture: true });
+  window.addEventListener('hashchange', reset);
+  window.addEventListener('resize', reset);
+}
+
+function initKeyboardShortcuts() {
+  document.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented) return;
+    const t = e.target;
+    const typing = t && (
+      t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' ||
+      t.tagName === 'SELECT' || t.isContentEditable
+    );
+    if (typing) return;
+    if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const search = document.getElementById('search');
+      if (search && search.offsetParent !== null) {
+        e.preventDefault();
+        search.focus();
+        search.select();
+      }
+    }
+  });
+}
+
+function initPremiumMotion() {
+  initHeaderScroll();
+  initImageFadeObserver();
+  initCoverTilt();
+  initKeyboardShortcuts();
 }
 
 /* ============ Events ============ */
@@ -1622,7 +2014,6 @@ function bindEvents() {
   const themeBtn = document.getElementById('theme-toggle');
   if (themeBtn) themeBtn.onclick = toggleTheme;
 
-  // Mobile search button → unified sheet
   const mSearchBtn = document.getElementById('mobile-search-btn');
   if (mSearchBtn) {
     mSearchBtn.addEventListener('click', (e) => {
@@ -1631,7 +2022,6 @@ function bindEvents() {
     });
   }
 
-  // Desktop sort controls synced with mobile state
   const sortEl = document.getElementById('sort');
   if (sortEl) {
     sortEl.addEventListener('change', (e) => {
@@ -1652,12 +2042,20 @@ function bindEvents() {
     };
   }
 
+  // Debounced desktop search
   const searchEl = document.getElementById('search');
   if (searchEl) {
-    searchEl.addEventListener('input', () => {
+    const syncMobileSearch = () => {
       const ms = document.getElementById('m-sheet-search');
-      if (ms) ms.value = searchEl.value;
+      if (ms && ms.value !== searchEl.value) ms.value = searchEl.value;
+    };
+    const debouncedDesktopSearch = debounce(() => {
+      syncMobileSearch();
       render();
+    }, 140);
+    searchEl.addEventListener('input', () => {
+      syncMobileSearch();
+      debouncedDesktopSearch();
     });
   }
 
@@ -1698,20 +2096,23 @@ function bindEvents() {
     closeMobileSheet(false);
     const h = document.querySelector('header');
     if (h) h.classList.remove('mobile-hidden');
-    window.scrollTo(0, 0);
-    render();
+    renderRoute();
   });
 
   window.addEventListener('scroll', hidePreview, true);
-  window.addEventListener('resize', hidePreview);
+  window.addEventListener('resize', () => {
+    hidePreview();
+    updateMobileSheetHeight();
+  });
 
-  // Escape closes mobile sheet
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      const sheet = document.getElementById('mobile-filter-sheet');
-      if (sheet && !sheet.classList.contains('hidden')) {
-        closeMobileSheet(false);
-      }
+    if (e.key !== 'Escape') return;
+    const sheet = document.getElementById('mobile-filter-sheet');
+    if (!sheet || sheet.classList.contains('hidden')) return;
+    if (sheet.classList.contains('advanced-open')) {
+      setMobileAdvanced(false);
+    } else {
+      closeMobileSheet(false);
     }
   });
 
@@ -1738,7 +2139,6 @@ function bindEvents() {
     }
   });
 
-  // Back-to-top button
   const toTop = document.getElementById('to-top');
   if (toTop) {
     toTop.onclick = () => window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1792,6 +2192,7 @@ function initSSE() {
 }
 
 bindEvents();
+initPremiumMotion();
 boot().catch(err => {
   console.error('Boot failed:', err);
   const app = document.getElementById('app');

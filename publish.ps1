@@ -13,6 +13,11 @@ if ($LASTEXITCODE -eq 0) {
     exit 0
 }
 
-git commit -m "Update library $(Get-Date -Format 'yyyy-MM-dd HH:mm')"
+$msg = Read-Host "Enter commit message (press Enter for default)"
+if ([string]::IsNullOrWhiteSpace($msg)) {
+    $msg = "Update library $(Get-Date -Format 'yyyy-MM-dd HH:mm')"
+}
+
+git commit -m $msg
 git push
 Write-Host "Pushed. GitHub Actions will deploy in ~30-60s." -ForegroundColor Green
