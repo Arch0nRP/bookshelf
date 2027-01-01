@@ -868,6 +868,8 @@ body.series-detail-active .synopsis-content {
   }
 }
 
+.hidden { display: none !important; }
+
 /* ============ Mobile app-like layout ============ */
 
 :root { color-scheme: light; }
