@@ -368,18 +368,125 @@ function renderSeriesDetail(app, slug, specificBookId) {
   const s = state.series.find(x => x.slug === slug);
   if (!s) { app.innerHTML = '<p class="empty-state">Series not found.</p>'; return; }
 
+  const isMobile = window.matchMedia('(max-width: 720px)').matches;
+
   if (specificBookId && s.books.includes(specificBookId)) {
     state.selectedSeriesBookId = specificBookId;
   } else if (!state.selectedSeriesBookId || !s.books.includes(state.selectedSeriesBookId)) {
     state.selectedSeriesBookId = s.books[0];
   }
 
-  const layout = document.createElement('div');
-  layout.className = 'series-detail-layout';
-
   const ordered = s.books
     .map(id => state.books[id]).filter(Boolean)
     .sort((a, b) => (a.series_index ?? 9999) - (b.series_index ?? 9999));
+
+  /* ---------- MOBILE: two separate views ---------- */
+  if (isMobile) {
+    // View 2: synopsis view (URL has a book ID)
+    if (specificBookId) {
+      const sel = state.books[specificBookId];
+      if (!sel) { app.innerHTML = '<p class="empty-state">Book not found.</p>'; return; }
+      const idx = ordered.findIndex(b => b.id === sel.id);
+      const prev = idx > 0 ? ordered[idx - 1] : null;
+      const next = idx < ordered.length - 1 ? ordered[idx + 1] : null;
+
+      const wrap = document.createElement('div');
+      wrap.className = 'm-synopsis-view';
+
+      const idxLabel = sel.series_index != null ? `#${sel.series_index}` : '';
+      const metaParts = [];
+      if (sel.year) metaParts.push(sel.year);
+      if (sel.type) metaParts.push(sel.type);
+      const tags = (sel.tags || []).map(t => `<span class="tag">${esc ? esc(t) : t}</span>`).join('');
+      const commentHtml = sel.comment && sel.comment.trim()
+        ? sel.comment
+        : '<p style="color:var(--muted);font-style:italic;margin:0">No synopsis available.</p>';
+
+      wrap.innerHTML = `
+        <button class="m-back-btn" id="m-back-to-list">← ${esc(s.name)}</button>
+        <div class="m-syn-header">
+          ${coverImg(sel, 300, 'm-syn-cover')}
+          <div class="m-syn-meta">
+            <h2>${esc(sel.title)}</h2>
+            <div class="m-syn-author">${esc(sel.authors.join(', '))}</div>
+            <div class="m-syn-line">
+              ${idxLabel ? `<span class="index-badge">${idxLabel}</span>` : ''}
+              ${metaParts.length ? `<span>${esc(metaParts.join(' · '))}</span>` : ''}
+            </div>
+            ${tags ? `<div class="m-syn-tags">${tags}</div>` : ''}
+          </div>
+        </div>
+        <div class="m-syn-nav">
+          <button class="nav-btn" data-dir="prev" ${prev ? '' : 'disabled'}>${prev ? '← Previous' : '← Start'}</button>
+          <button class="nav-btn" data-dir="next" ${next ? '' : 'disabled'}>${next ? 'Next →' : 'End →'}</button>
+        </div>
+        <div class="m-syn-label">Synopsis</div>
+        <div class="synopsis-content m-synopsis">${commentHtml}</div>
+      `;
+
+      const backBtn = wrap.querySelector('#m-back-to-list');
+      if (backBtn) backBtn.onclick = () => {
+        // Back to list: remove book id from URL
+        history.replaceState(null, '', `#/series/${slug}`);
+        render();
+      };
+
+      const prevBtn = wrap.querySelector('.nav-btn[data-dir="prev"]');
+      const nextBtn = wrap.querySelector('.nav-btn[data-dir="next"]');
+      if (prev && prevBtn) prevBtn.onclick = () => selectSeriesBook(prev.id);
+      if (next && nextBtn) nextBtn.onclick = () => selectSeriesBook(next.id);
+
+      app.appendChild(wrap);
+
+      setBreadcrumb([
+        { label: 'Series', href: '#/' },
+        { label: s.name, href: `#/series/${s.slug}` },
+        { label: sel.title, href: null },
+      ]);
+      return;
+    }
+
+    // View 1: list view (no book ID in URL)
+    const listWrap = document.createElement('div');
+    listWrap.className = 'm-series-list-view';
+
+    const hint = document.createElement('div');
+    hint.className = 'm-series-hint';
+    hint.textContent = `${s.bookCount} book${s.bookCount > 1 ? 's' : ''} · Tap to read`;
+    listWrap.appendChild(hint);
+
+    ordered.forEach(b => {
+      const item = document.createElement('div');
+      item.className = 'book-item m-book-card';
+      const idxLabel = b.series_index != null ? `#${b.series_index}` : '';
+      item.innerHTML = `
+        ${coverImg(b, 100, '', true)}
+        <div class="info">
+          <div class="sbi-index">${idxLabel}</div>
+          <div class="sbi-title">${esc(b.title)}</div>
+          <div class="sbi-meta">${b.year || ''}${b.type ? ' · ' + esc(b.type) : ''}</div>
+        </div>
+      `;
+      item.onclick = () => {
+        // Navigate to synopsis view: add book id to URL
+        history.replaceState(null, '', `#/series/${slug}/${b.id}`);
+        render();
+      };
+      listWrap.appendChild(item);
+    });
+
+    app.appendChild(listWrap);
+
+    setBreadcrumb([
+      { label: 'Series', href: '#/' },
+      { label: s.name, href: null },
+    ]);
+    return;
+  }
+
+  /* ---------- DESKTOP: keep existing layout ---------- */
+  const layout = document.createElement('div');
+  layout.className = 'series-detail-layout';
 
   const listEl = document.createElement('div');
   listEl.className = 'series-list';
@@ -391,7 +498,7 @@ function renderSeriesDetail(app, slug, specificBookId) {
       ${coverImg(b, 100, '', true)}
       <div class="info">
         <div class="sbi-index">${idxLabel}</div>
-        <div class="sbi-title">${b.title}</div>
+        <div class="sbi-title">${esc ? esc(b.title) : b.title}</div>
         <div class="sbi-meta">${b.year || ''}${b.type ? ' · ' + b.type : ''}</div>
       </div>
     `;
@@ -411,7 +518,7 @@ function renderSeriesDetail(app, slug, specificBookId) {
   const metaParts = [];
   if (sel.year) metaParts.push(sel.year);
   if (sel.type) metaParts.push(sel.type);
-  const tags = (sel.tags || []).map(t => `<span class="tag">${t}</span>`).join('');
+  const tags = (sel.tags || []).map(t => `<span class="tag">${esc ? esc(t) : t}</span>`).join('');
   const commentHtml = sel.comment && sel.comment.trim()
     ? sel.comment
     : '<p style="color:var(--muted);font-style:italic;margin:0">No synopsis available.</p>';
@@ -420,10 +527,10 @@ function renderSeriesDetail(app, slug, specificBookId) {
     <div class="series-selected-header">
       ${coverImg(sel, 300, '')}
       <div>
-        <h2>${sel.title}</h2>
+        <h2>${esc ? esc(sel.title) : sel.title}</h2>
         <div class="meta">
           ${idxLabel ? `<div class="index-badge">${idxLabel}</div>` : ''}
-          <div>${sel.authors.join(', ')}</div>
+          <div>${esc ? esc(sel.authors.join(', ')) : sel.authors.join(', ')}</div>
           ${metaParts.length ? `<div>${metaParts.join(' · ')}</div>` : ''}
           ${tags ? `<div style="margin-top:6px">${tags}</div>` : ''}
         </div>
@@ -431,10 +538,10 @@ function renderSeriesDetail(app, slug, specificBookId) {
     </div>
     <div class="series-nav">
       <button class="nav-btn" data-dir="prev" ${prev ? '' : 'disabled'}>
-        ${prev ? `← ${prev.title}` : '← Start'}
+        ${prev ? `← ${esc(prev.title)}` : '← Start'}
       </button>
       <button class="nav-btn" data-dir="next" ${next ? '' : 'disabled'}>
-        ${next ? `${next.title} →` : 'End →'}
+        ${next ? `${esc(next.title)} →` : 'End →'}
       </button>
     </div>
     <h3 class="section">Synopsis</h3>
@@ -999,6 +1106,30 @@ function bindEvents() {
   }
 
   initSSE();
+
+  // Auto-hide header on scroll down (mobile only)
+  let lastScrollY = window.scrollY;
+  let ticking = false;
+  window.addEventListener('scroll', () => {
+    if (window.innerWidth > 720) return;
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(() => {
+      const y = window.scrollY;
+      const headerEl = document.querySelector('header');
+      if (!headerEl) { ticking = false; return; }
+      // Never hide if filters panel is open
+      if (headerEl.classList.contains('filters-open')) {
+        headerEl.classList.remove('mobile-hidden');
+      } else if (y > 120 && y > lastScrollY + 10) {
+        headerEl.classList.add('mobile-hidden');
+      } else if (y < lastScrollY - 10 || y < 80) {
+        headerEl.classList.remove('mobile-hidden');
+      }
+      lastScrollY = y;
+      ticking = false;
+    });
+  }, { passive: true });
 }
 
 function initSSE() {

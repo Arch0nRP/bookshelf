@@ -1260,3 +1260,204 @@ body.series-detail-active .synopsis-content {
     scroll-behavior: auto !important;
   }
 }
+
+/* ============ Mobile polish (append to style.css) ============ */
+@media (max-width: 720px) {
+  /* --- Compact header --- */
+  .header-top {
+    height: 44px !important;
+    padding: 0 10px !important;
+  }
+  h1 {
+    font-size: 15px !important;
+    max-width: 45vw;
+  }
+  .theme-toggle, .icon-btn {
+    width: 34px !important;
+    height: 34px !important;
+    font-size: 15px !important;
+  }
+
+  /* --- Slimmer tabs: 32px tall, tighter gaps --- */
+  .tabs {
+    height: 34px !important;
+    gap: 12px !important;
+    padding: 0 10px !important;
+  }
+  .tabs a {
+    font-size: 13px !important;
+    min-height: 34px !important;
+  }
+
+  /* --- Detail breadcrumb: single line, smaller --- */
+  #detail-toolbar {
+    min-height: 34px !important;
+    padding: 6px 10px !important;
+  }
+  #detail-toolbar .breadcrumb {
+    font-size: 12px !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: block;
+  }
+  #detail-toolbar .breadcrumb .crumb-current {
+    display: inline;
+  }
+  #detail-toolbar .breadcrumb a,
+  #detail-toolbar .breadcrumb .crumb-current {
+    display: inline;
+  }
+
+  /* --- Auto-hide header on scroll down (JS hook below) --- */
+  header.mobile-hidden {
+    transform: translateY(-100%);
+    transition: transform .22s ease;
+  }
+  header {
+    transition: transform .22s ease;
+    will-change: transform;
+  }
+}
+
+/* ============ Mobile two-view series detail ============ */
+@media (max-width: 720px) {
+  /* Reset the locked-pane behavior from desktop */
+  html.series-detail-active,
+  body.series-detail-active {
+    height: auto !important;
+    overflow: visible !important;
+    display: block !important;
+  }
+
+  /* --- List view (state 1) --- */
+  .m-series-list-view {
+    padding: 4px 0;
+  }
+  .m-series-hint {
+    font-size: 12px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    padding: 8px 4px 12px;
+  }
+  .m-book-card {
+    padding: 12px 8px !important;
+    border-radius: 10px;
+    margin-bottom: 8px;
+    border: 1px solid var(--line-soft) !important;
+    background: var(--card);
+    cursor: pointer;
+  }
+  .m-book-card:hover { background: var(--card); }
+  .m-book-card:active { background: var(--line-soft); }
+  .m-book-card img {
+    width: 56px !important;
+    border-radius: 4px;
+  }
+  .m-book-card .sbi-title { font-size: 15px; }
+  .m-book-card .sbi-index { font-size: 11px; }
+  .m-book-card .sbi-meta { font-size: 12px; }
+
+  /* --- Synopsis view (state 2) --- */
+  .m-synopsis-view {
+    padding: 4px 0 90px;
+  }
+  .m-back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font: inherit;
+    font-size: 14px;
+    padding: 8px 14px;
+    margin-bottom: 14px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--card);
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .m-back-btn:active { background: var(--line-soft); }
+
+  .m-syn-header {
+    display: grid;
+    grid-template-columns: 110px 1fr;
+    gap: 14px;
+    margin-bottom: 16px;
+    align-items: start;
+  }
+  .m-syn-cover {
+    width: 100%;
+    aspect-ratio: 2/3;
+    object-fit: cover;
+    border-radius: 6px;
+    border: var(--cover-border);
+    box-shadow: var(--cover-shadow);
+  }
+  .m-syn-meta h2 {
+    margin: 0 0 8px;
+    font-size: 19px;
+    line-height: 1.2;
+  }
+  .m-syn-author { font-size: 14px; color: var(--muted); margin-bottom: 6px; }
+  .m-syn-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--muted);
+    margin-bottom: 6px;
+    flex-wrap: wrap;
+  }
+  .m-syn-line .index-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--gold);
+    color: #1a1510;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .m-syn-tags .tag {
+    display: inline-block;
+    margin: 2px 4px 2px 0;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--line-soft);
+    font-size: 11px;
+  }
+
+  .m-syn-nav {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 20px;
+  }
+  .m-syn-nav .nav-btn {
+    text-align: center !important;
+    padding: 10px 8px;
+    font-size: 13px;
+    min-height: 42px;
+  }
+
+  .m-syn-label {
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    color: var(--gold-bright);
+    font-weight: 600;
+    margin-bottom: 10px;
+  }
+  .m-synopsis {
+    padding: 18px 16px;
+    font-size: 15.5px;
+    line-height: 1.65;
+    max-height: none;
+    overflow: visible;
+  }
+  /* Fix the drop-cap that looked weird in your screenshot */
+  .m-synopsis p:first-child::first-letter {
+    font-size: 2.4em;
+    padding: 2px 6px 0 0;
+  }
+}
