@@ -2368,3 +2368,137 @@ img.img-loaded { animation: imgFadeIn .55s cubic-bezier(.22, 1, .36, 1) both; }
   ::view-transition-new(app-view),
   ::view-transition-group(app-view) { animation: none !important; }
 }
+
+/* ============================================================
+   PINK ACCENT THEME ("her" tag) — applies across all views
+   ============================================================ */
+.pink-accent {
+  --gold: var(--accent-pinkgold);
+  --gold-bright: var(--accent-pinkgold);
+  --accent: var(--accent-pinkgold);
+  --cover-border: 1px solid var(--accent-pinkgold);
+  --cover-shadow: 0 0 0 3px var(--accent-pinkgold-glow), 0 4px 18px var(--accent-pinkgold-glow);
+  --surface-shadow: 0 10px 34px rgba(0, 0, 0, 0.18), 0 0 24px var(--accent-pinkgold-glow);
+  --card-hover-shadow: 0 16px 36px rgba(0, 0, 0, 0.12), 0 0 24px var(--accent-pinkgold-glow);
+}
+[data-theme="dark"] .pink-accent {
+  --surface-shadow: 0 10px 34px rgba(0, 0, 0, 0.55), 0 0 28px var(--accent-pinkgold-glow);
+  --card-hover-shadow: 0 18px 46px rgba(0, 0, 0, 0.58), 0 0 30px var(--accent-pinkgold-glow);
+}
+
+/* Main cards */
+.card.pink-accent {
+  border-color: var(--accent-pinkgold);
+  box-shadow: 0 2px 12px var(--accent-pinkgold-glow);
+}
+.card.pink-accent:hover {
+  border-color: var(--accent-pinkgold);
+  box-shadow: var(--card-hover-shadow);
+}
+.pink-accent .badge:not(.complete) {
+  background: var(--accent-pinkgold-glow);
+  color: var(--accent-pinkgold);
+}
+.pink-accent .badge.complete {
+  box-shadow: 0 0 0 1px var(--accent-pinkgold-glow);
+}
+.pink-accent .cover-stack .mid,
+.pink-accent .cover-stack .back {
+  border-color: var(--accent-pinkgold);
+  box-shadow: 0 2px 10px var(--accent-pinkgold-glow);
+}
+@media (max-width: 720px) {
+  .card.pink-accent {
+    border: none;
+    box-shadow: none;
+  }
+  .pink-accent .m-book-card {
+    border-color: var(--accent-pinkgold) !important;
+  }
+}
+
+/* Hover preview */
+.card-preview.pink-accent {
+  border-color: var(--accent-pinkgold);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.22), 0 0 26px var(--accent-pinkgold-glow);
+}
+[data-theme="dark"] .card-preview.pink-accent {
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.65), 0 0 32px var(--accent-pinkgold-glow);
+}
+
+/* Series / standalone detail + synopsis */
+.pink-accent .synopsis-content {
+  border-color: var(--accent-pinkgold);
+  box-shadow: 0 0 0 1px var(--accent-pinkgold-glow), 0 8px 28px var(--accent-pinkgold-glow);
+}
+.pink-accent .synopsis-content p:first-child::first-letter {
+  color: var(--accent-pinkgold);
+}
+.pink-accent .synopsis-content::-webkit-scrollbar-thumb,
+.pink-accent .series-list::-webkit-scrollbar-thumb {
+  background: var(--accent-pinkgold);
+}
+body .pink-accent .series-selected-header {
+  border-bottom-color: var(--accent-pinkgold-glow);
+}
+body .pink-accent .series-list {
+  border-right-color: var(--accent-pinkgold-glow);
+}
+.pink-accent .book-item.selected {
+  border-color: var(--accent-pinkgold);
+  background: linear-gradient(90deg, var(--accent-pinkgold-glow), transparent 85%), var(--line-soft);
+}
+.pink-accent .index-badge,
+.pink-accent .m-syn-line .index-badge {
+  background: var(--accent-pinkgold);
+  color: #1a1510;
+}
+.pink-accent .nav-btn:hover:not(:disabled) {
+  border-color: var(--accent-pinkgold);
+  color: var(--accent-pinkgold);
+  background: var(--accent-pinkgold-glow);
+}
+.pink-accent .m-back-btn {
+  border-color: var(--accent-pinkgold);
+  color: var(--accent-pinkgold);
+}
+.pink-accent .m-syn-label {
+  color: var(--accent-pinkgold);
+}
+.pink-accent .m-syn-tags .tag,
+.pink-accent .series-selected-header .meta .tag,
+.pink-accent .detail-left .meta .tag {
+  background: var(--accent-pinkgold-glow);
+  color: var(--accent-pinkgold);
+}
+
+/* Cover Wall */
+.wall-item.pink-accent,
+.wall-item.accent-pinkgold {
+  border-color: var(--accent-pinkgold);
+}
+.wall-item.pink-accent:hover,
+.wall-item.accent-pinkgold:hover {
+  border-color: var(--accent-pinkgold);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5), 0 0 22px var(--accent-pinkgold-glow);
+}
+[data-theme="light"] .wall-item.pink-accent:hover,
+[data-theme="light"] .wall-item.accent-pinkgold:hover {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2), 0 0 16px var(--accent-pinkgold-glow);
+}
+
+/* Hall of Fame */
+.hall-item.pink-accent {
+  border-color: var(--accent-pinkgold);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06), 0 0 18px var(--accent-pinkgold-glow);
+}
+[data-theme="dark"] .hall-item.pink-accent {
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.4), 0 0 18px var(--accent-pinkgold-glow);
+}
+.hall-item.pink-accent:hover {
+  border-color: var(--accent-pinkgold);
+  box-shadow: var(--surface-shadow);
+}
+.pink-accent .hall-note {
+  border-top-color: var(--accent-pinkgold-glow);
+}

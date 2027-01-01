@@ -56,10 +56,10 @@ function hidePreview() {
   if (previewEl) { previewEl.remove(); previewEl = null; }
 }
 
-function showPreview(html, title, anchorRect) {
+function showPreview(html, title, anchorRect, isPink = false) {
   hidePreview();
   previewEl = document.createElement('div');
-  previewEl.className = 'card-preview';
+  previewEl.className = 'card-preview' + (isPink ? ' pink-accent' : '');
   previewEl.innerHTML = `<div class="preview-title">${title}</div><div class="preview-body">${esc(html)}</div>`;
   previewEl.style.top = '-9999px';
   previewEl.style.left = '-9999px';
@@ -85,14 +85,14 @@ function stripHtml(html) {
   return (t.textContent || '').trim();
 }
 
-function attachPreview(card, html, title) {
+function attachPreview(card, html, title, isPink = false) {
   const text = stripHtml(html);
   if (!text) return;
   const truncated = text.length > 380 ? text.slice(0, 380) + '…' : text;
   const titleSafe = esc(title || '');
   card.addEventListener('mouseenter', () => {
     previewTimer = setTimeout(
-      () => showPreview(truncated, titleSafe, card.getBoundingClientRect()),
+      () => showPreview(truncated, titleSafe, card.getBoundingClientRect(), isPink),
       280
     );
   });
@@ -518,21 +518,22 @@ function getSeriesAccent(s) {
 function renderSeriesMosaic(s) {
   const books = getSeriesBooksForMosaic(s);
   const seriesAccent = getSeriesAccent(s);
-  const back  = books[2] ? coverImg(books[2], 300, 'back')  : '';
-  const mid   = books[1] ? coverImg(books[1], 300, 'mid')   : '';
-  let front = '';
-  if (books[0]) {
-    const frontBook = seriesAccent && books[0].accent !== seriesAccent
-      ? { ...books[0], accent: seriesAccent }
-      : books[0];
-    front = coverImg(frontBook, 300, 'front');
-  }
+  const isPink = seriesAccent === 'pinkgold';
+  const withAccent = (b, cls) => {
+    if (!b) return '';
+    const book = isPink && b.accent !== 'pinkgold' ? { ...b, accent: 'pinkgold' } : b;
+    return coverImg(book, 300, cls);
+  };
+  const back  = withAccent(books[2], 'back');
+  const mid   = withAccent(books[1], 'mid');
+  const front = withAccent(books[0], 'front');
   return `<div class="cover-stack">${back}${mid}${front}</div>`;
 }
 
 function renderSeriesCard(s, i = 0, keyPrefix = 'series') {
   const card = document.createElement('div');
-  card.className = 'card';
+  const isPink = getSeriesAccent(s) === 'pinkgold';
+  card.className = 'card' + (isPink ? ' pink-accent' : '');
   card.dataset.cardKey = `${keyPrefix}:${s.slug}`;
   card.style.animationDelay = `${Math.min(i * 20, 400)}ms`;
 
@@ -552,8 +553,8 @@ function renderSeriesCard(s, i = 0, keyPrefix = 'series') {
   `;
 
   const firstBook = state.books[s.firstBookId];
-  if (firstBook && firstBook.comment) {
-    attachPreview(card, firstBook.comment, firstBook.title);
+    if (firstBook && firstBook.comment) {
+    attachPreview(card, firstBook.comment, firstBook.title, isPink);
   }
 
   card.onclick = () => { location.hash = `#/series/${s.slug}`; };
@@ -562,7 +563,8 @@ function renderSeriesCard(s, i = 0, keyPrefix = 'series') {
 
 function renderBookCard(b, i = 0, keyPrefix = 'book') {
   const c = document.createElement('div');
-  c.className = 'card';
+  const isPink = b.accent === 'pinkgold';
+  c.className = 'card' + (isPink ? ' pink-accent' : '');
   c.dataset.cardKey = `${keyPrefix}:${b.id}`;
   c.style.animationDelay = `${Math.min(i * 20, 400)}ms`;
   c.innerHTML = `
@@ -570,7 +572,7 @@ function renderBookCard(b, i = 0, keyPrefix = 'book') {
     <div class="title">${esc(b.title)}</div>
     <div class="sub">${esc((b.authors || []).join(', '))}</div>
   `;
-  if (b.comment) attachPreview(c, b.comment, b.title);
+  if (b.comment) attachPreview(c, b.comment, b.title, isPink);
   c.onclick = () => { location.hash = `#/standalone/${b.id}`; };
   return c;
 }
@@ -657,6 +659,7 @@ function buildSeriesRightContent(s, ordered, sel) {
 function renderSeriesDetail(app, slug, specificBookId) {
   const s = state.series.find(x => x.slug === slug);
   if (!s) { app.innerHTML = '<p class="empty-state">Series not found.</p>'; return; }
+  const seriesPink = getSeriesAccent(s) === 'pinkgold';
 
   const isMobile = window.matchMedia('(max-width: 720px)').matches;
 
@@ -680,7 +683,7 @@ function renderSeriesDetail(app, slug, specificBookId) {
       const next = idx < ordered.length - 1 ? ordered[idx + 1] : null;
 
       const wrap = document.createElement('div');
-      wrap.className = 'm-synopsis-view';
+      wrap.className = 'm-synopsis-view' + (seriesPink ? ' pink-accent' : '');
 
       const idxLabel = sel.series_index != null ? `#${sel.series_index}` : '';
       const metaParts = [];
@@ -736,7 +739,7 @@ function renderSeriesDetail(app, slug, specificBookId) {
     }
 
     const listWrap = document.createElement('div');
-    listWrap.className = 'm-series-list-view';
+    listWrap.className = 'm-series-list-view' + (seriesPink ? ' pink-accent' : '');
 
     const hint = document.createElement('div');
     hint.className = 'm-series-hint';
@@ -775,7 +778,7 @@ function renderSeriesDetail(app, slug, specificBookId) {
 
   /* ---------- DESKTOP: locked two-pane ---------- */
   const layout = document.createElement('div');
-  layout.className = 'series-detail-layout';
+  layout.className = 'series-detail-layout' + (seriesPink ? ' pink-accent' : '');
 
   const listEl = document.createElement('div');
   listEl.className = 'series-list';
@@ -831,8 +834,9 @@ function renderStandaloneDetail(app, id) {
   const b = state.books[id];
   if (!b) { app.innerHTML = '<p class="empty-state">Book not found.</p>'; return; }
 
+  const isPink = b.accent === 'pinkgold';
   const layout = document.createElement('div');
-  layout.className = 'detail-layout';
+  layout.className = 'detail-layout' + (isPink ? ' pink-accent' : '');
   const metaParts = [];
   if (b.year) metaParts.push(b.year);
   if (b.type) metaParts.push(b.type);
@@ -1019,8 +1023,9 @@ function renderHallOfFame(app) {
         missing.push(`series "${entry.slug}"`);
         return;
       }
+      const sPink = getSeriesAccent(s) === 'pinkgold';
       item = document.createElement('div');
-      item.className = 'hall-item';
+      item.className = 'hall-item' + (sPink ? ' pink-accent' : '');
       item.innerHTML = `
         <div class="hall-rank">${i + 1}</div>
         ${renderSeriesMosaic(s)}
@@ -1038,8 +1043,10 @@ function renderHallOfFame(app) {
         return;
       }
       const seriesSlug = state.bookToSeriesSlug[b.id];
+      const parentSeries = seriesSlug ? state.series.find(x => x.slug === seriesSlug) : null;
+      const bPink = b.accent === 'pinkgold' || (parentSeries && getSeriesAccent(parentSeries) === 'pinkgold');
       item = document.createElement('div');
-      item.className = 'hall-item';
+      item.className = 'hall-item' + (bPink ? ' pink-accent' : '');
       item.innerHTML = `
         <div class="hall-rank">${i + 1}</div>
         <div class="cover-stack">${coverImg(b, 300, 'front', false)}</div>
@@ -1099,9 +1106,10 @@ function renderWall(app) {
   const standaloneBooks = state.standalones.slice();
   const seriesBooks = [];
   state.series.forEach(s => {
+    const seriesPink = getSeriesAccent(s) === 'pinkgold';
     s.books.forEach(id => {
       const b = state.books[id];
-      if (b) seriesBooks.push({ book: b, seriesSlug: s.slug });
+      if (b) seriesBooks.push({ book: b, seriesSlug: s.slug, seriesPink });
     });
   });
 
@@ -1114,8 +1122,9 @@ function renderWall(app) {
     const wall = document.createElement('div');
     wall.className = 'wall';
     standaloneBooks.forEach(b => {
+      const isPink = b.accent === 'pinkgold';
       const wrap = document.createElement('div');
-      wrap.className = 'wall-item' + (b.accent ? ` accent-${b.accent}` : '');
+      wrap.className = 'wall-item' + (isPink ? ' accent-pinkgold pink-accent' : (b.accent ? ` accent-${b.accent}` : ''));
       wrap.innerHTML = `
         <img loading="lazy" decoding="async" src="${coverUrl(b, 100)}" alt="${esc(b.title)}" draggable="false">
         <div class="wall-title">${esc(b.title)}</div>
@@ -1134,9 +1143,10 @@ function renderWall(app) {
 
     const wall = document.createElement('div');
     wall.className = 'wall';
-    seriesBooks.forEach(({ book, seriesSlug }) => {
+    seriesBooks.forEach(({ book, seriesSlug, seriesPink }) => {
+      const isPink = seriesPink || book.accent === 'pinkgold';
       const wrap = document.createElement('div');
-      wrap.className = 'wall-item' + (book.accent ? ` accent-${book.accent}` : '');
+      wrap.className = 'wall-item' + (isPink ? ' accent-pinkgold pink-accent' : (book.accent ? ` accent-${book.accent}` : ''));
       wrap.innerHTML = `
         <img loading="lazy" decoding="async" src="${coverUrl(book, 100)}" alt="${esc(book.title)}" draggable="false">
         <div class="wall-title">${esc(book.title)}</div>
