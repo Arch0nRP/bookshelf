@@ -105,6 +105,19 @@ html, body {
 [data-theme="light"] ::selection { background: var(--accent); color: #fff; }
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
+/* Visible to screen readers only (route announcer) */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* Paper grain (light mode only) */
 body::before {
   content: '';

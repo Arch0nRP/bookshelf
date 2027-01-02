@@ -1,6 +1,6 @@
 import { state, getSeriesAccent, PAGE_SIZE, setPage, resetPages } from './state.js';
 import {
-  esc, parseRoute, prefersReducedMotion, slugify, coverImg, coverUrl
+  esc, parseRoute, prefersReducedMotion, coverImg, coverUrl
 } from './util.js';
 import {
   hasActiveFilters, getFilteredSortedSeries, getFilteredSortedStandalones,
@@ -18,7 +18,25 @@ import {
 import { wireImageFades } from './image-fade.js';
 import { updateMobileFilterIndicator, updateMobileSheetHeight } from './mobile-sheet.js';
 
+const SITE_TITLE = 'My Bookshelf';
+const TAB_TITLES = {
+  standalones: 'Standalones', standalone: 'Standalones', authors: 'Authors', author: 'Authors',
+  tags: 'Tags', tiers: 'My Tier-list', wall: 'Cover Wall', stats: 'Stats',
+};
+
+function setTitle(label) {
+  document.title = label ? `${label} · ${SITE_TITLE}` : SITE_TITLE;
+}
+
+/* Screen readers get the new page title after each route change (focus is left alone). */
+function announceRoute() {
+  const el = document.getElementById('route-announcer');
+  if (el) el.textContent = document.title;
+}
+
 export function setBreadcrumb(segments) {
+  // "Series / Name / Book" becomes "Book · Name · My Bookshelf"
+  setTitle(segments.slice(1).map(seg => seg.label).reverse().join(' · '));
   const el = document.getElementById('breadcrumb');
   if (!el) return;
   el.innerHTML = '';
@@ -586,7 +604,7 @@ function renderTags(app) {
     const chip = document.createElement('a');
     chip.className = 'tag-chip';
     chip.innerHTML = `${esc(t.name)}<span class="tag-count">${t.count}</span>`;
-    chip.href = `#/tags/${slugify(t.key)}`;
+    chip.href = `#/tags/${t.slug}`;
     cloud.appendChild(chip);
   });
   app.appendChild(cloud);
@@ -653,6 +671,7 @@ function renderTierPage(app, slug) {
   const tier = slug === 'unranked' ? null : slug.toUpperCase();
   if (tier && !TIERS.includes(tier)) { app.innerHTML = '<p class="empty-state">No such tier.</p>'; return; }
   const name = tier ? `${tier} tier` : 'Unranked';
+  setTitle(`${name} · My Tier-list`);
   const entries = visibleEntries().filter(e => (e.data.tier || null) === tier);
 
   app.insertAdjacentHTML('beforeend', `
@@ -697,7 +716,8 @@ function renderStats(app) {
 
 function wallCover(book) {
   const url = coverUrl(book, 100);
-  if (url) return `<img loading="lazy" decoding="async" src="${url}" alt="${esc(book.title)}" draggable="false">`;
+  // alt is empty because the title is printed right under the cover, inside the same link
+  if (url) return `<img loading="lazy" decoding="async" src="${url}" alt="" draggable="false">`;
   return `<div class="cover-placeholder">${esc((book.title || '?').trim().charAt(0).toUpperCase())}</div>`;
 }
 
@@ -834,6 +854,7 @@ function renderView() {
 
   app.innerHTML = '';
 
+  setTitle(TAB_TITLES[tab] || ''); // detail pages refine this via setBreadcrumb()
   document.body.classList.toggle('detail-active', isDetail);
   document.getElementById('list-toolbar').style.display = isDetail ? 'none' : '';
   document.getElementById('detail-toolbar').style.display = isDetail ? '' : 'none';
@@ -850,8 +871,11 @@ function renderView() {
     stats: 'stats',
   };
   const activeTab = tabMap[tab] || tab;
-  document.querySelectorAll('.tabs a').forEach(a =>
-    a.classList.toggle('active', a.dataset.tab === activeTab));
+  document.querySelectorAll('.tabs a').forEach(a => {
+    const on = a.dataset.tab === activeTab;
+    a.classList.toggle('active', on);
+    if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
 
   // The tier list filters within its tiers instead of showing unified results
   if (hasActiveFilters() && !isReadingDetail && tab !== 'tiers') {
@@ -986,6 +1010,7 @@ export function renderRoute() {
     if (place) Object.assign(state.pages, place.pages);
     window.scrollTo(0, 0);
     render();
+    announceRoute();
     if (place) {
       document.querySelectorAll('[data-row]').forEach(r => { r.scrollLeft = place.rows[r.dataset.row] || 0; });
       window.scrollTo({ top: place.y, behavior: 'instant' });

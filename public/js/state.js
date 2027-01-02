@@ -23,10 +23,9 @@ export const state = {
   books: {},
   authors: [],
   stats: {},
-  tags: {},
-  tagSlugs: {},
+  tags: Object.create(null),     // no prototype: a tag called "constructor" must be safe
+  tagSlugs: Object.create(null),
   bookToSeriesSlug: {},
-  overrides: null,
   viewMode: localStorage.getItem('viewMode') === 'list' ? 'list' : 'grid',
   pages: {},
   theme: document.documentElement.getAttribute('data-theme') || 'light',
@@ -38,16 +37,21 @@ export const state = {
   filters: { ...DEFAULT_FILTERS, includeTags: [], excludeTags: [] },
 };
 
+async function getJson(path) {
+  const r = await fetch(BASE_URL + path);
+  if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
+  return r.json();
+}
+
 export async function loadLibraryData() {
-  const [series, standalones, books, authors, stats, overrides] = await Promise.all([
-    fetch(BASE_URL + 'data/series.json').then(r => r.json()),
-    fetch(BASE_URL + 'data/standalones.json').then(r => r.json()),
-    fetch(BASE_URL + 'data/books.json').then(r => r.json()),
-    fetch(BASE_URL + 'data/authors.json').then(r => r.json()),
-    fetch(BASE_URL + 'data/stats.json').then(r => r.json()),
-    fetch(BASE_URL + 'data/overrides.json').then(r => r.json()).catch(() => ({})),
+  const [series, standalones, books, authors, stats] = await Promise.all([
+    getJson('data/series.json'),
+    getJson('data/standalones.json'),
+    getJson('data/books.json'),
+    getJson('data/authors.json'),
+    getJson('data/stats.json'),
   ]);
-  Object.assign(state, { series, standalones, books, authors, stats, overrides });
+  Object.assign(state, { series, standalones, books, authors, stats });
 
   Object.values(books).forEach(b => {
     (b.tags || []).forEach(t => {
@@ -58,8 +62,16 @@ export async function loadLibraryData() {
       state.tags[key].books.push(b.id);
     });
   });
-  Object.keys(state.tags).forEach(key => {
-    state.tagSlugs[slugify(key)] = key;
+  // One unique slug per tag. Two tags can slugify the same ("sci-fi" / "sci fi"), and a
+  // tag made only of symbols slugifies to nothing; without this one of them is unreachable.
+  const usedSlugs = new Set();
+  Object.keys(state.tags).sort().forEach(key => {
+    const base = slugify(key) || 'tag';
+    let slug = base, n = 2;
+    while (usedSlugs.has(slug)) slug = `${base}-${n++}`;
+    usedSlugs.add(slug);
+    state.tags[key].slug = slug;
+    state.tagSlugs[slug] = key;
   });
   state.series.forEach(s => {
     s.books.forEach(id => { state.bookToSeriesSlug[id] = s.slug; });
@@ -124,9 +136,17 @@ export function getSeriesAccent(s) {
   return null;
 }
 
+/* Browser chrome colour follows the page background of the current theme. */
+export function syncThemeColor() {
+  const meta = document.querySelector('meta[name="theme-color"]');
+  const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+  if (meta && bg) meta.setAttribute('content', bg);
+}
+
 export function updateThemeToggle() {
   const btn = document.getElementById('theme-toggle');
   if (btn) btn.innerHTML = icon(state.theme === 'dark' ? 'sun' : 'moon');
+  syncThemeColor();
 }
 
 export function toggleTheme() {

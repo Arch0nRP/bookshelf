@@ -44,10 +44,13 @@ export function compareValues(a, b, dir) {
   return 0;
 }
 
+/* Plain text of an HTML string. DOMParser documents are inert: unlike setting
+   innerHTML on a detached <div>, nothing in them loads or runs. */
 export function stripHtml(html) {
-  const t = document.createElement('div');
-  t.innerHTML = (html || '').replace(/<\/(p|div|li)>|<br\s*\/?>/gi, '$& ');
-  return (t.textContent || '').trim();
+  const spaced = String(html || '').replace(/<\/(p|div|li)>|<br\s*\/?>/gi, '$& ');
+  const doc = new DOMParser().parseFromString(spaced, 'text/html');
+  doc.querySelectorAll('script, style, noscript, template').forEach(n => n.remove());
+  return (doc.body.textContent || '').trim();
 }
 
 export function parseRoute() {

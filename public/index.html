@@ -4,6 +4,16 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>My Bookshelf</title>
+  <meta name="description" content="A personal library of series and standalones, built from my Calibre collection.">
+
+  <!-- Link previews -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="My Bookshelf">
+  <meta property="og:title" content="My Bookshelf">
+  <meta property="og:description" content="A personal library of series and standalones, built from my Calibre collection.">
+  <meta property="og:url" content="https://arch0nrp.github.io/bookshelf/">
+  <meta property="og:image" content="https://arch0nrp.github.io/bookshelf/icons/android-chrome-512x512.png">
+  <meta name="twitter:card" content="summary">
 
   <!-- Favicon setup -->
   <link rel="icon" href="./icons/favicon.svg" type="image/svg+xml">
@@ -27,7 +37,7 @@
   <header>
     <div class="header-top">
       <div class="brand">
-        <img class="brand-icon" src="./icons/android-chrome-192x192.png" alt="My Bookshelf">
+        <img class="brand-icon" src="./icons/android-chrome-192x192.png" alt="">
         <h1>My Bookshelf</h1>
       </div>
       <div class="header-actions">
@@ -77,6 +87,7 @@
   </header>
 
   <main id="app"></main>
+  <div id="route-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
   <div id="status" class="status-bar hidden"></div>
   <button id="to-top" class="to-top" aria-label="Back to top" title="Back to top"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
 

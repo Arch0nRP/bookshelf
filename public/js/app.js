@@ -1,7 +1,7 @@
-import { debounce, parseRoute } from './util.js';
+import { debounce, esc, parseRoute } from './util.js';
 import {
   state, loadLibraryData, populateFilters, updateThemeToggle, toggleTheme,
-  toggleViewMode, updateViewToggle
+  toggleViewMode, updateViewToggle, syncThemeColor
 } from './state.js';
 import { setFilters, resetFilters } from './filters.js';
 import { render, renderRoute, selectSeriesBook } from './views.js';
@@ -235,6 +235,7 @@ function bindEvents() {
 async function boot() {
   const appEl = document.getElementById('app');
   if (appEl) appEl.innerHTML = '<p class="empty-state">Loading library…</p>';
+  syncThemeColor();
 
   await loadLibraryData();
   populateFilters();
@@ -257,6 +258,6 @@ boot().catch(err => {
   console.error('Boot failed:', err);
   const app = document.getElementById('app');
   if (app) {
-    app.innerHTML = `<p class="empty-state">Could not load library data.<br><small>${err.message}</small></p>`;
+    app.innerHTML = `<p class="empty-state">Could not load library data.<br><small>${esc(err.message)}</small></p>`;
   }
 });
