@@ -3,8 +3,8 @@
   "series_totals": {},
   "featured": [],
   "hall_of_fame": [
-    { "kind": "series", "slug": "the-seeded-realms", "note": "Ranked" },
-    { "kind": "book", "id": "standalones-1", "note": "Ranked" }
+    { "kind": "series", "slug": "", "note": "Ranked" },
+    { "kind": "book", "id": "", "note": "Ranked" }
   ],
   "series_renames": {},
   "hidden_series": [],
