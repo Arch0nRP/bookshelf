@@ -89,17 +89,9 @@ export function renderHome(app) {
   window.addEventListener('resize', fit);
   fit();
 
-  // Follows the device's reduced-motion setting until the visitor chooses
-  let live = (localStorage.getItem('homeMotion') ?? (prefersReducedMotion() ? 'off' : 'on')) === 'on';
-  const toggle = document.createElement('button');
-  toggle.className = 'page-btn motion-toggle';
-  const apply = () => {
-    el.classList.toggle('live', live);
-    toggle.textContent = live ? 'Pause animations' : 'Play animations';
-  };
-  toggle.onclick = () => { live = !live; localStorage.setItem('homeMotion', live ? 'on' : 'off'); apply(); };
-  el.prepend(toggle);
-  apply();
+  // Still for anyone whose device asks for reduced motion
+  const live = !prefersReducedMotion();
+  el.classList.toggle('live', live);
   scrollStrip(el.querySelector('.marquee'), el);
 
   const cat = el.querySelector('.cat');

@@ -18,6 +18,7 @@ export function similar(book) {
     if (score >= 1.5 && score > (best.get(key)?.score || 0)) best.set(key, { b, slug, score });
   });
   const box = document.createElement('div');
+  box.className = 'similar-box';
   const top = [...best.values()].sort((a, b) => b.score - a.score).slice(0, 6);
   if (top.length) box.innerHTML = `<h3 class="section-title">More like this</h3><div class="similar">${top.map(({ b, slug }) => {
     const name = slug ? state.series.find(s => s.slug === slug).name : b.title;
