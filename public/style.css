@@ -2228,7 +2228,6 @@ a.log-item:hover img, a.log-item:hover .cover-placeholder { transform: translate
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  line-clamp: 2;
   overflow: hidden;
   margin-top: 8px;
   font-size: 14px;
@@ -2371,4 +2370,22 @@ div:not(.live) > .nook > i, div:not(.live) .window :is(.rain, .snow) { display: 
 @media (prefers-reduced-motion: reduce) {
   .slide-next, .slide-prev, .cover-glow { animation: none; }
   .card.sheen::after, .card.sheen .cover-stack::after { display: none; }
+}
+
+/* Wide screens: one header row, lined up with the page content */
+@media (min-width: 1150px) {
+  header { --edge: max(24px, calc((100% - 1352px) / 2)); display: grid; grid-template-columns: auto 1fr auto auto; column-gap: 32px; align-items: center; padding: 12px var(--edge) 0; }
+  .header-top { display: contents; }
+  .brand { grid-area: 1 / 1; padding-bottom: 8px; }
+  header .tabs { grid-area: 1 / 2; margin: 0; }
+  .header-actions { grid-area: 1 / 4; padding-bottom: 8px; }
+  header > .toolbar { grid-column: 1 / -1; grid-row: 2; }
+  .surprise-menu { right: var(--edge); }
+  header.is-home > #list-toolbar { grid-area: 1 / 3; margin: 0; padding: 0 0 8px; }
+  header.is-home #list-toolbar > :not(#search), header.is-home #view-toggle { display: none; }
+  header.is-home #search { flex: none; width: 260px; min-width: 0; }
+}
+@media (min-width: 1150px) and (min-height: 760px) {
+  .home .marquee a { width: clamp(150px, 21vh, 190px); }
+  .home .nook { max-width: 900px; }
 }

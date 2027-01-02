@@ -932,6 +932,9 @@ function renderView() {
     home: 'home',
   };
   const activeTab = tabMap[tab] || tab;
+  // Home needs only the search box, unless a filter set elsewhere is still active
+  document.querySelector('header').classList.toggle('is-home', activeTab === 'home'
+    && document.getElementById('clear-filters').hidden || !!state.filters.q);
   document.querySelectorAll('.tabs a').forEach(a => {
     const on = a.dataset.tab === activeTab;
     a.classList.toggle('active', on);
