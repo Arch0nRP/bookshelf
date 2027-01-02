@@ -78,7 +78,16 @@ export function renderHome(app) {
     <p class="fortune" aria-live="polite">Crack the cookie for your fortune.</p>
     ${bits(18, time === 'night' ? 'firefly' : 'mote')}
   </section>`;
+  el.className = 'home';
   app.appendChild(el);
+
+  // Desktop: size the page to whatever is left under the header
+  const fit = () => {
+    if (!el.isConnected) { window.removeEventListener('resize', fit); return; }
+    el.style.setProperty('--home-h', `${window.innerHeight - document.querySelector('header').offsetHeight - 18}px`);
+  };
+  window.addEventListener('resize', fit);
+  fit();
 
   // Follows the device's reduced-motion setting until the visitor chooses
   let live = (localStorage.getItem('homeMotion') ?? (prefersReducedMotion() ? 'off' : 'on')) === 'on';
