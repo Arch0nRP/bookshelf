@@ -1,0 +1,888 @@
+import { state, getSeriesAccent } from './state.js';
+import {
+  esc, parseRoute, prefersReducedMotion, slugify, coverImg, coverUrl
+} from './util.js';
+import {
+  hasActiveFilters, getFilteredSortedSeries, getFilteredSortedStandalones,
+  getVisibleSearchResults
+} from './filters.js';
+import { renderSeriesCard, renderBookCard, renderSeriesMosaic } from './cards.js';
+import { hidePreview } from './preview.js';
+import { wireImageFades } from './image-fade.js';
+import { updateMobileFilterIndicator, updateMobileSheetHeight } from './mobile-sheet.js';
+
+export function setBreadcrumb(segments) {
+  const el = document.getElementById('breadcrumb');
+  if (!el) return;
+  el.innerHTML = '';
+  segments.forEach((seg, i) => {
+    if (i > 0) {
+      const sep = document.createElement('span');
+      sep.className = 'crumb-sep';
+      sep.textContent = '/';
+      el.appendChild(sep);
+    }
+    if (seg.href) {
+      const a = document.createElement('a');
+      a.href = seg.href;
+      a.textContent = seg.label;
+      el.appendChild(a);
+    } else {
+      const span = document.createElement('span');
+      span.className = 'crumb-current';
+      span.textContent = seg.label;
+      el.appendChild(span);
+    }
+  });
+}
+
+function buildSeriesRightContent(s, ordered, sel) {
+  const idx = ordered.findIndex(b => b.id === sel.id);
+  const prev = idx > 0 ? ordered[idx - 1] : null;
+  const next = idx < ordered.length - 1 ? ordered[idx + 1] : null;
+
+  const right = document.createElement('div');
+  right.className = 'series-selected';
+
+  const idxLabel = sel.series_index != null ? `#${sel.series_index}` : '';
+  const metaParts = [];
+  if (sel.year) metaParts.push(sel.year);
+  if (sel.type) metaParts.push(sel.type);
+  const tags = (sel.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join('');
+  const commentHtml = sel.comment && sel.comment.trim()
+    ? sel.comment
+    : '<p style="color:var(--muted);font-style:italic;margin:0">No synopsis available.</p>';
+
+  right.innerHTML = `
+    <div class="series-selected-header">
+      ${coverImg(sel, 300, '', false)}
+      <div>
+        <h2>${esc(sel.title)}</h2>
+        <div class="meta">
+          ${idxLabel ? `<div class="index-badge">${idxLabel}</div>` : ''}
+          <div>${esc(sel.authors.join(', '))}</div>
+          ${metaParts.length ? `<div>${esc(metaParts.join(' · '))}</div>` : ''}
+          ${tags ? `<div style="margin-top:6px">${tags}</div>` : ''}
+        </div>
+      </div>
+    </div>
+    <div class="series-nav">
+      <button class="nav-btn" data-dir="prev" ${prev ? '' : 'disabled'}>
+        ${prev ? `← ${esc(prev.title)}` : '← Start'}
+      </button>
+      <button class="nav-btn" data-dir="next" ${next ? '' : 'disabled'}>
+        ${next ? `${esc(next.title)} →` : 'End →'}
+      </button>
+    </div>
+    <h3 class="section">Synopsis</h3>
+    <div class="synopsis-content">${commentHtml}</div>
+  `;
+
+  const prevBtn = right.querySelector('.nav-btn[data-dir="prev"]');
+  const nextBtn = right.querySelector('.nav-btn[data-dir="next"]');
+  if (prev && prevBtn) prevBtn.onclick = () => selectSeriesBook(prev.id);
+  if (next && nextBtn) nextBtn.onclick = () => selectSeriesBook(next.id);
+  return right;
+}
+
+function updateDesktopSeriesSelection(s, ordered, sel) {
+  const rightExisting = document.querySelector('.series-selected');
+  if (!rightExisting) { render(); return; }
+  hidePreview();
+
+  const items = document.querySelectorAll('.series-list .book-item');
+  items.forEach((el, idx) => {
+    const match = ordered[idx] && ordered[idx].id === sel.id;
+    el.classList.toggle('selected', match);
+  });
+
+  const newRight = buildSeriesRightContent(s, ordered, sel);
+  newRight.classList.add('series-pane-enter');
+  rightExisting.replaceWith(newRight);
+
+  setBreadcrumb([
+    { label: 'Series', href: '#/' },
+    { label: s.name, href: `#/series/${s.slug}` },
+    { label: sel.title, href: null },
+  ]);
+
+  wireImageFades(newRight);
+
+  requestAnimationFrame(() => {
+    const selectedEl = document.querySelector('.series-list .book-item.selected');
+    if (selectedEl) {
+      selectedEl.scrollIntoView({
+        block: 'nearest',
+        behavior: prefersReducedMotion() ? 'auto' : 'smooth'
+      });
+    }
+  });
+}
+
+export function selectSeriesBook(bookId) {
+  const { parts } = parseRoute();
+  if (parts[0] !== 'series' || !parts[1]) return;
+  const slug = parts[1];
+  const isMobile = window.matchMedia('(max-width: 720px)').matches;
+
+  if (!isMobile) {
+    const s = state.series.find(x => x.slug === slug);
+    const sel = state.books[bookId];
+    if (s && sel && s.books.includes(bookId)) {
+      const ordered = s.books
+        .map(id => state.books[id]).filter(Boolean)
+        .sort((a, b) => (a.series_index ?? 9999) - (b.series_index ?? 9999));
+      state.selectedSeriesBookId = bookId;
+      history.replaceState(null, '', `#/series/${slug}/${bookId}`);
+      state._lastRenderHash = location.hash || '#/';
+      updateDesktopSeriesSelection(s, ordered, sel);
+      return;
+    }
+  }
+
+  const listEl = document.querySelector('.series-list');
+  const scrollTop = listEl ? listEl.scrollTop : 0;
+  state.selectedSeriesBookId = bookId;
+  history.replaceState(null, '', `#/series/${slug}/${bookId}`);
+  render();
+  if (isMobile) {
+    window.scrollTo(0, 0);
+  } else {
+    requestAnimationFrame(() => {
+      const nl = document.querySelector('.series-list');
+      if (nl) nl.scrollTop = scrollTop;
+    });
+  }
+}
+
+function renderSeriesDetail(app, slug, specificBookId) {
+  const s = state.series.find(x => x.slug === slug);
+  if (!s) { app.innerHTML = '<p class="empty-state">Series not found.</p>'; return; }
+  const seriesPink = getSeriesAccent(s) === 'pinkgold';
+  const isMobile = window.matchMedia('(max-width: 720px)').matches;
+
+  const validBookId = (specificBookId && s.books.includes(specificBookId)) ? specificBookId : null;
+
+  if (validBookId) {
+    state.selectedSeriesBookId = validBookId;
+  } else if (!state.selectedSeriesBookId || !s.books.includes(state.selectedSeriesBookId)) {
+    state.selectedSeriesBookId = s.books[0];
+  }
+
+  const ordered = s.books
+    .map(id => state.books[id]).filter(Boolean)
+    .sort((a, b) => (a.series_index ?? 9999) - (b.series_index ?? 9999));
+
+  /* ---------- MOBILE: two separate views ---------- */
+  if (isMobile) {
+    if (validBookId) {
+      const sel = state.books[validBookId];
+      if (!sel) { app.innerHTML = '<p class="empty-state">Book not found.</p>'; return; }
+      const idx = ordered.findIndex(b => b.id === sel.id);
+      const prev = idx > 0 ? ordered[idx - 1] : null;
+      const next = idx < ordered.length - 1 ? ordered[idx + 1] : null;
+
+      const wrap = document.createElement('div');
+      wrap.className = 'm-synopsis-view' + (seriesPink ? ' pink-accent' : '');
+
+      const idxLabel = sel.series_index != null ? `#${sel.series_index}` : '';
+      const metaParts = [];
+      if (sel.year) metaParts.push(sel.year);
+      if (sel.type) metaParts.push(sel.type);
+      const tags = (sel.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join('');
+      const commentHtml = sel.comment && sel.comment.trim()
+        ? sel.comment
+        : '<p style="color:var(--muted);font-style:italic;margin:0">No synopsis available.</p>';
+
+      wrap.innerHTML = `
+        <button class="m-back-btn" id="m-back-to-list">← ${esc(s.name)}</button>
+        <div class="m-syn-header">
+          ${coverImg(sel, 300, 'm-syn-cover', false)}
+          <div class="m-syn-meta">
+            <h2>${esc(sel.title)}</h2>
+            <div class="m-syn-author">${esc(sel.authors.join(', '))}</div>
+            <div class="m-syn-line">
+              ${idxLabel ? `<span class="index-badge">${idxLabel}</span>` : ''}
+              ${metaParts.length ? `<span>${esc(metaParts.join(' · '))}</span>` : ''}
+            </div>
+            ${tags ? `<div class="m-syn-tags">${tags}</div>` : ''}
+          </div>
+        </div>
+        <div class="m-syn-nav">
+          <button class="nav-btn" data-dir="prev" ${prev ? '' : 'disabled'}>${prev ? '← Previous' : '← Start'}</button>
+          <button class="nav-btn" data-dir="next" ${next ? '' : 'disabled'}>${next ? 'Next →' : 'End →'}</button>
+        </div>
+        <div class="m-syn-label">Synopsis</div>
+        <div class="synopsis-content m-synopsis">${commentHtml}</div>
+      `;
+
+      const backBtn = wrap.querySelector('#m-back-to-list');
+      if (backBtn) backBtn.onclick = () => {
+        history.replaceState(null, '', `#/series/${slug}`);
+        render();
+        window.scrollTo(0, 0);
+      };
+
+      const prevBtn = wrap.querySelector('.nav-btn[data-dir="prev"]');
+      const nextBtn = wrap.querySelector('.nav-btn[data-dir="next"]');
+      if (prev && prevBtn) prevBtn.onclick = () => selectSeriesBook(prev.id);
+      if (next && nextBtn) nextBtn.onclick = () => selectSeriesBook(next.id);
+
+      app.appendChild(wrap);
+
+      setBreadcrumb([
+        { label: 'Series', href: '#/' },
+        { label: s.name, href: `#/series/${s.slug}` },
+        { label: sel.title, href: null },
+      ]);
+      return;
+    }
+
+    const listWrap = document.createElement('div');
+    listWrap.className = 'm-series-list-view' + (seriesPink ? ' pink-accent' : '');
+
+    const hint = document.createElement('div');
+    hint.className = 'm-series-hint';
+    hint.textContent = `${s.bookCount} book${s.bookCount > 1 ? 's' : ''} · Tap to read`;
+    listWrap.appendChild(hint);
+
+    ordered.forEach(b => {
+      const item = document.createElement('div');
+      item.className = 'book-item m-book-card';
+      item.dataset.bookId = b.id;
+      const idxLabel = b.series_index != null ? `#${b.series_index}` : '';
+      item.innerHTML = `
+        ${coverImg(b, 100, '', true)}
+        <div class="info">
+          <div class="sbi-index">${idxLabel}</div>
+          <div class="sbi-title">${esc(b.title)}</div>
+          <div class="sbi-meta">${b.year || ''}${b.type ? ' · ' + esc(b.type) : ''}</div>
+        </div>
+      `;
+      item.onclick = () => {
+        history.replaceState(null, '', `#/series/${slug}/${b.id}`);
+        render();
+        window.scrollTo(0, 0);
+      };
+      listWrap.appendChild(item);
+    });
+
+    app.appendChild(listWrap);
+
+    setBreadcrumb([
+      { label: 'Series', href: '#/' },
+      { label: s.name, href: null },
+    ]);
+    return;
+  }
+
+  /* ---------- DESKTOP: locked two-pane ---------- */
+  const layout = document.createElement('div');
+  layout.className = 'series-detail-layout' + (seriesPink ? ' pink-accent' : '');
+
+  const listEl = document.createElement('div');
+  listEl.className = 'series-list';
+  ordered.forEach(b => {
+    const item = document.createElement('div');
+    item.className = 'book-item' + (b.id === state.selectedSeriesBookId ? ' selected' : '');
+    item.dataset.bookId = b.id;
+    const idxLabel = b.series_index != null ? `#${b.series_index}` : '';
+    item.innerHTML = `
+      ${coverImg(b, 100, '', true)}
+      <div class="info">
+        <div class="sbi-index">${idxLabel}</div>
+        <div class="sbi-title">${esc(b.title)}</div>
+        <div class="sbi-meta">${b.year || ''}${b.type ? ' · ' + esc(b.type) : ''}</div>
+      </div>
+    `;
+    item.onclick = () => selectSeriesBook(b.id);
+    listEl.appendChild(item);
+  });
+  layout.appendChild(listEl);
+
+  const sel = state.books[state.selectedSeriesBookId];
+  if (!sel) { app.innerHTML = '<p class="empty-state">Book not found.</p>'; return; }
+
+  const right = buildSeriesRightContent(s, ordered, sel);
+  layout.appendChild(right);
+  app.appendChild(layout);
+
+  setBreadcrumb([
+    { label: 'Series', href: '#/' },
+    { label: s.name, href: `#/series/${s.slug}` },
+    { label: sel.title, href: null },
+  ]);
+}
+
+function renderSeriesList(app) {
+  const list = getFilteredSortedSeries();
+  const q = (state.filters.q || '').trim();
+
+  const featured = state.series.filter(s => s.featured);
+  if (featured.length && !q) {
+    const h = document.createElement('div');
+    h.className = 'section-title'; h.textContent = 'Featured';
+    app.appendChild(h);
+    const g = document.createElement('div'); g.className = 'grid';
+    featured.forEach((s, i) => g.appendChild(renderSeriesCard(s, i, 'featured')));
+    app.appendChild(g);
+
+    const h2 = document.createElement('div');
+    h2.className = 'section-title'; h2.textContent = 'All series';
+    app.appendChild(h2);
+  }
+
+  const grid = document.createElement('div'); grid.className = 'grid';
+  list.forEach((s, i) => grid.appendChild(renderSeriesCard(s, i)));
+  app.appendChild(grid);
+
+  if (!list.length) {
+    const e = document.createElement('p');
+    e.className = 'empty-state';
+    e.textContent = 'No series match your filters.';
+    app.appendChild(e);
+  }
+}
+
+function renderStandalones(app) {
+  const list = getFilteredSortedStandalones();
+  const grid = document.createElement('div');
+  grid.className = 'grid';
+  list.forEach((b, i) => grid.appendChild(renderBookCard(b, i)));
+  app.appendChild(grid);
+
+  if (!list.length) {
+    const e = document.createElement('p');
+    e.className = 'empty-state';
+    e.textContent = 'No standalones match your filters.';
+    app.appendChild(e);
+  }
+}
+
+function renderStandaloneDetail(app, id) {
+  const b = state.books[id];
+  if (!b) { app.innerHTML = '<p class="empty-state">Book not found.</p>'; return; }
+
+  const isPink = b.accent === 'pinkgold';
+  const layout = document.createElement('div');
+  layout.className = 'detail-layout' + (isPink ? ' pink-accent' : '');
+  const metaParts = [];
+  if (b.year) metaParts.push(b.year);
+  if (b.type) metaParts.push(b.type);
+  const tags = (b.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join('');
+  const commentHtml = b.comment && b.comment.trim()
+    ? b.comment
+    : '<p style="color:var(--muted);font-style:italic;margin:0">No synopsis available.</p>';
+
+  layout.innerHTML = `
+    <div class="detail-left">
+      ${coverImg(b, 300, 'detail-cover', false)}
+      <h2>${esc(b.title)}</h2>
+      <div class="meta">
+        <div>${esc((b.authors || []).join(', '))}</div>
+        ${metaParts.length ? `<div>${esc(metaParts.join(' · '))}</div>` : ''}
+        ${tags ? `<div style="margin-top:6px">${tags}</div>` : ''}
+      </div>
+    </div>
+    <div class="detail-right">
+      <h3 class="section">Synopsis</h3>
+      <div class="synopsis-content">${commentHtml}</div>
+    </div>
+  `;
+  app.appendChild(layout);
+
+  setBreadcrumb([
+    { label: 'Standalones', href: '#/standalones' },
+    { label: b.title, href: null },
+  ]);
+}
+
+function renderAuthors(app) {
+  const list = document.createElement('div');
+  state.authors.forEach(a => {
+    const row = document.createElement('div');
+    row.className = 'author-row';
+    row.innerHTML = `<a href="#/author/${a.slug}">${esc(a.name)}</a><span class="count">${a.bookCount} book${a.bookCount === 1 ? '' : 's'} · ${a.series.length} series</span>`;
+    list.appendChild(row);
+  });
+  app.appendChild(list);
+}
+
+function renderAuthorDetail(app, slug) {
+  const a = state.authors.find(x => x.slug === slug);
+  if (!a) { app.innerHTML = '<p class="empty-state">Author not found.</p>'; return; }
+
+  if (a.series.length) {
+    const st = document.createElement('div');
+    st.className = 'section-title'; st.textContent = 'Series';
+    app.appendChild(st);
+    const g = document.createElement('div'); g.className = 'grid';
+    a.series.forEach(slugS => {
+      const s = state.series.find(x => x.slug === slugS);
+      if (s) g.appendChild(renderSeriesCard(s));
+    });
+    app.appendChild(g);
+  }
+
+  const seriesBookIds = new Set();
+  state.series.forEach(s => s.books.forEach(id => seriesBookIds.add(id)));
+  const sa = a.books.filter(id => !seriesBookIds.has(id));
+
+  if (sa.length) {
+    const st = document.createElement('div');
+    st.className = 'section-title'; st.textContent = 'Standalones';
+    app.appendChild(st);
+    const g = document.createElement('div'); g.className = 'grid';
+    sa.forEach((id, i) => {
+      const b = state.books[id];
+      if (b) g.appendChild(renderBookCard(b, i));
+    });
+    app.appendChild(g);
+  }
+
+  setBreadcrumb([
+    { label: 'Authors', href: '#/authors' },
+    { label: a.name, href: null },
+  ]);
+}
+
+function renderTags(app) {
+  const keys = Object.keys(state.tags);
+  if (!keys.length) {
+    const e = document.createElement('p');
+    e.className = 'empty-state';
+    e.innerHTML = 'No tags in your library yet.<br><small>Add tags in Calibre and they’ll appear here after the next export.</small>';
+    app.appendChild(e);
+    return;
+  }
+
+  const sorted = keys
+    .map(k => ({ key: k, ...state.tags[k] }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+
+  const cloud = document.createElement('div');
+  cloud.className = 'tag-cloud';
+  sorted.forEach(t => {
+    const chip = document.createElement('span');
+    chip.className = 'tag-chip';
+    chip.innerHTML = `${esc(t.name)}<span class="tag-count">${t.count}</span>`;
+    chip.onclick = () => { location.hash = `#/tags/${slugify(t.key)}`; };
+    cloud.appendChild(chip);
+  });
+  app.appendChild(cloud);
+}
+
+function renderTagDetail(app, tagSlug) {
+  const key = state.tagSlugs[tagSlug];
+  if (!key || !state.tags[key]) {
+    app.innerHTML = '<p class="empty-state">Tag not found.</p>';
+    return;
+  }
+  const tag = state.tags[key];
+
+  const seriesSet = new Map();
+  tag.books.forEach(id => {
+    const sSlug = state.bookToSeriesSlug[id];
+    if (sSlug && !seriesSet.has(sSlug)) {
+      const s = state.series.find(x => x.slug === sSlug);
+      if (s) seriesSet.set(sSlug, s);
+    }
+  });
+
+  const standaloneBooks = tag.books
+    .map(id => state.books[id])
+    .filter(b => b && !state.bookToSeriesSlug[b.id]);
+
+  if (seriesSet.size) {
+    const st = document.createElement('div');
+    st.className = 'section-title';
+    st.textContent = `Series containing “${tag.name}”`;
+    app.appendChild(st);
+    const g = document.createElement('div'); g.className = 'grid';
+    [...seriesSet.values()].forEach(s => g.appendChild(renderSeriesCard(s)));
+    app.appendChild(g);
+  }
+
+  if (standaloneBooks.length) {
+    const st = document.createElement('div');
+    st.className = 'section-title';
+    st.textContent = `Standalones tagged “${tag.name}”`;
+    app.appendChild(st);
+    const g = document.createElement('div'); g.className = 'grid';
+    standaloneBooks.forEach((b, i) => g.appendChild(renderBookCard(b, i)));
+    app.appendChild(g);
+  }
+
+  if (!seriesSet.size && !standaloneBooks.length) {
+    const e = document.createElement('p');
+    e.className = 'empty-state';
+    e.textContent = 'No series or standalones with this tag.';
+    app.appendChild(e);
+  }
+
+  setBreadcrumb([
+    { label: 'Tags', href: '#/tags' },
+    { label: tag.name, href: null },
+  ]);
+}
+
+function renderHallOfFame(app) {
+  const entries = (state.overrides && state.overrides.hall_of_fame) || [];
+  if (!entries.length) {
+    const e = document.createElement('p');
+    e.className = 'empty-state';
+    e.innerHTML = 'Hall of Fame is empty.<br><small>Add entries to <code>overrides.json</code> under <code>hall_of_fame</code> and reload.</small>';
+    app.appendChild(e);
+    return;
+  }
+
+  const grid = document.createElement('div');
+  grid.className = 'hall-grid';
+  const missing = [];
+
+  entries.forEach((entry, i) => {
+    let item = null;
+    if (entry.kind === 'series') {
+      const s = state.series.find(x => x.slug === entry.slug);
+      if (!s) {
+        console.warn(`Hall of Fame: series slug "${entry.slug}" not found.`);
+        missing.push(`series "${entry.slug}"`);
+        return;
+      }
+      const sPink = getSeriesAccent(s) === 'pinkgold';
+      item = document.createElement('div');
+      item.className = 'hall-item' + (sPink ? ' pink-accent' : '');
+      item.innerHTML = `
+        <div class="hall-rank">${i + 1}</div>
+        ${renderSeriesMosaic(s)}
+        <div class="title">${esc(s.name)}</div>
+        <div class="sub">${esc(s.authors.join(', '))} · ${s.bookCount} book${s.bookCount > 1 ? 's' : ''}</div>
+        ${entry.note ? `<div class="hall-note">${esc(entry.note)}</div>` : ''}
+      `;
+      item.onclick = () => { location.hash = `#/series/${s.slug}`; };
+      item.style.cursor = 'pointer';
+    } else if (entry.kind === 'book') {
+      const b = state.books[entry.id];
+      if (!b) {
+        console.warn(`Hall of Fame: book id "${entry.id}" not found.`);
+        missing.push(`book "${entry.id}"`);
+        return;
+      }
+      const seriesSlug = state.bookToSeriesSlug[b.id];
+      const parentSeries = seriesSlug ? state.series.find(x => x.slug === seriesSlug) : null;
+      const bPink = b.accent === 'pinkgold' || (parentSeries && getSeriesAccent(parentSeries) === 'pinkgold');
+      item = document.createElement('div');
+      item.className = 'hall-item' + (bPink ? ' pink-accent' : '');
+      item.innerHTML = `
+        <div class="hall-rank">${i + 1}</div>
+        <div class="cover-stack">${coverImg(b, 300, 'front', false)}</div>
+        <div class="title">${esc(b.title)}</div>
+        <div class="sub">${esc((b.authors || []).join(', '))}</div>
+        ${entry.note ? `<div class="hall-note">${esc(entry.note)}</div>` : ''}
+      `;
+      item.style.cursor = 'pointer';
+      item.onclick = () => {
+        if (seriesSlug) location.hash = `#/series/${seriesSlug}/${b.id}`;
+        else location.hash = `#/standalone/${b.id}`;
+      };
+    }
+    if (item) grid.appendChild(item);
+  });
+
+  app.appendChild(grid);
+
+  if (missing.length) {
+    const w = document.createElement('p');
+    w.style.color = 'var(--muted)';
+    w.style.fontSize = '12px';
+    w.style.marginTop = '18px';
+    w.style.textAlign = 'center';
+    w.textContent = `Could not resolve: ${missing.join(', ')} — check overrides.json`;
+    app.appendChild(w);
+  }
+}
+
+function renderStats(app) {
+  const grid = document.createElement('div');
+  grid.className = 'stats-grid';
+  const items = [
+    ['Total books', state.stats.totalBooks],
+    ['Series', state.stats.totalSeries],
+    ['Standalones', state.stats.totalStandalones],
+    ['Complete series', state.stats.completeSeries],
+    ['Series with gaps', state.stats.seriesWithGaps],
+  ];
+  items.forEach(([l, n]) => {
+    const d = document.createElement('div');
+    d.className = 'stat';
+    d.innerHTML = `<div class="n">${n ?? 0}</div><div class="l">${l}</div>`;
+    grid.appendChild(d);
+  });
+  app.appendChild(grid);
+
+  const note = document.createElement('p');
+  note.className = 'stats-note';
+  note.textContent = `Generated: ${state.stats.generatedAt || ''}`;
+  app.appendChild(note);
+}
+
+function renderWall(app) {
+  const standaloneBooks = state.standalones.slice();
+  const seriesBooks = [];
+  state.series.forEach(s => {
+    const seriesPink = getSeriesAccent(s) === 'pinkgold';
+    s.books.forEach(id => {
+      const b = state.books[id];
+      if (b) seriesBooks.push({ book: b, seriesSlug: s.slug, seriesPink });
+    });
+  });
+
+  if (standaloneBooks.length) {
+    const h = document.createElement('div');
+    h.className = 'section-title';
+    h.textContent = `Standalones (${standaloneBooks.length})`;
+    app.appendChild(h);
+
+    const wall = document.createElement('div');
+    wall.className = 'wall';
+    standaloneBooks.forEach(b => {
+      const isPink = b.accent === 'pinkgold';
+      const wrap = document.createElement('div');
+      wrap.className = 'wall-item' + (isPink ? ' accent-pinkgold pink-accent' : (b.accent ? ` accent-${b.accent}` : ''));
+      wrap.innerHTML = `
+        <img loading="lazy" decoding="async" src="${coverUrl(b, 100)}" alt="${esc(b.title)}" draggable="false">
+        <div class="wall-title">${esc(b.title)}</div>
+      `;
+      wrap.onclick = () => { location.hash = `#/standalone/${b.id}`; };
+      wall.appendChild(wrap);
+    });
+    app.appendChild(wall);
+  }
+
+  if (seriesBooks.length) {
+    const h = document.createElement('div');
+    h.className = 'section-title';
+    h.textContent = `Series (${seriesBooks.length} books)`;
+    app.appendChild(h);
+
+    const wall = document.createElement('div');
+    wall.className = 'wall';
+    seriesBooks.forEach(({ book, seriesSlug, seriesPink }) => {
+      const isPink = seriesPink || book.accent === 'pinkgold';
+      const wrap = document.createElement('div');
+      wrap.className = 'wall-item' + (isPink ? ' accent-pinkgold pink-accent' : (book.accent ? ` accent-${book.accent}` : ''));
+      wrap.innerHTML = `
+        <img loading="lazy" decoding="async" src="${coverUrl(book, 100)}" alt="${esc(book.title)}" draggable="false">
+        <div class="wall-title">${esc(book.title)}</div>
+      `;
+      wrap.onclick = () => {
+        location.hash = `#/series/${seriesSlug}/${book.id}`;
+      };
+      wall.appendChild(wrap);
+    });
+    app.appendChild(wall);
+  }
+
+  if (!standaloneBooks.length && !seriesBooks.length) {
+    const e = document.createElement('p');
+    e.className = 'empty-state';
+    e.textContent = 'No books to display.';
+    app.appendChild(e);
+  }
+}
+
+function renderSearchResults(app) {
+  const { seriesList, standaloneList } = getVisibleSearchResults();
+
+  if (seriesList.length) {
+    const h = document.createElement('div');
+    h.className = 'section-title';
+    h.textContent = `Series (${seriesList.length})`;
+    app.appendChild(h);
+    const g = document.createElement('div');
+    g.className = 'grid';
+    seriesList.forEach((s, i) => g.appendChild(renderSeriesCard(s, i)));
+    app.appendChild(g);
+  }
+
+  if (standaloneList.length) {
+    const h = document.createElement('div');
+    h.className = 'section-title';
+    h.textContent = `Standalones (${standaloneList.length})`;
+    app.appendChild(h);
+    const g = document.createElement('div');
+    g.className = 'grid';
+    standaloneList.forEach((b, i) => g.appendChild(renderBookCard(b, i)));
+    app.appendChild(g);
+  }
+
+  if (!seriesList.length && !standaloneList.length) {
+    const e = document.createElement('p');
+    e.className = 'empty-state';
+    e.textContent = 'No series or books match your search/filters.';
+    app.appendChild(e);
+  }
+}
+
+function renderView() {
+  hidePreview();
+  const { parts, tab } = parseRoute();
+  const app = document.getElementById('app');
+  const headerEl = document.querySelector('header');
+  if (headerEl) headerEl.classList.remove('mobile-hidden');
+  updateMobileFilterIndicator();
+
+  const isSeriesDetail = tab === 'series' && !!parts[1];
+  const isReadingDetail = (tab === 'series' && !!parts[1])
+    || (tab === 'standalone' && !!parts[1]);
+  document.documentElement.classList.toggle('series-detail-active', isSeriesDetail);
+  document.body.classList.toggle('series-detail-active', isSeriesDetail);
+  document.body.classList.toggle('reading-detail', isReadingDetail);
+
+  const isDetail = isReadingDetail
+    || (tab === 'author' && !!parts[1])
+    || (tab === 'tags' && !!parts[1]);
+
+  const wasDetail = state._lastIsDetail;
+  state._lastIsDetail = isDetail;
+  state._lastTab = tab;
+
+  if (isDetail && !wasDetail && headerEl) {
+    headerEl.classList.remove('filters-open', 'search-open');
+  }
+
+  app.innerHTML = '';
+
+  document.body.classList.toggle('detail-active', isDetail);
+  document.getElementById('list-toolbar').style.display = isDetail ? 'none' : '';
+  document.getElementById('detail-toolbar').style.display = isDetail ? '' : 'none';
+
+  const tabMap = {
+    series: 'series',
+    standalones: 'standalones',
+    standalone: 'standalones',
+    author: 'authors',
+    authors: 'authors',
+    tags: 'tags',
+    hall: 'hall',
+    wall: 'wall',
+    stats: 'stats',
+  };
+  const activeTab = tabMap[tab] || tab;
+  document.querySelectorAll('.tabs a').forEach(a =>
+    a.classList.toggle('active', a.dataset.tab === activeTab));
+
+  if (hasActiveFilters() && !isReadingDetail) {
+    renderSearchResults(app);
+    return;
+  }
+
+  if (tab === 'series' && parts[1]) return renderSeriesDetail(app, parts[1], parts[2]);
+  if (tab === 'series' || !tab) return renderSeriesList(app);
+  if (tab === 'standalones') return renderStandalones(app);
+  if (tab === 'standalone' && parts[1]) return renderStandaloneDetail(app, parts[1]);
+  if (tab === 'authors') return renderAuthors(app);
+  if (tab === 'author' && parts[1]) return renderAuthorDetail(app, parts[1]);
+  if (tab === 'tags' && parts[1]) return renderTagDetail(app, parts[1]);
+  if (tab === 'tags') return renderTags(app);
+  if (tab === 'hall') return renderHallOfFame(app);
+  if (tab === 'stats') return renderStats(app);
+  if (tab === 'wall') return renderWall(app);
+
+  app.innerHTML = '<p class="empty-state">Not found.</p>';
+}
+
+function captureCardRects() {
+  const map = new Map();
+  const app = document.getElementById('app');
+  if (!app) return map;
+  app.querySelectorAll('[data-card-key]').forEach(el => {
+    const key = el.dataset.cardKey;
+    if (!map.has(key)) map.set(key, el.getBoundingClientRect());
+  });
+  return map;
+}
+
+function animateCardFlip(oldRects) {
+  const app = document.getElementById('app');
+  if (!app) return;
+  const moved = [];
+
+  app.querySelectorAll('[data-card-key]').forEach(el => {
+    const old = oldRects.get(el.dataset.cardKey);
+    if (!old) return;
+    el.classList.add('flip-moving');
+
+    const now = el.getBoundingClientRect();
+    const dx = old.left - now.left;
+    const dy = old.top - now.top;
+    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
+
+    el.style.transform = `translate(${dx}px, ${dy}px)`;
+    el.style.transition = 'none';
+    moved.push(el);
+  });
+
+  if (!moved.length) return;
+  void app.offsetWidth;
+
+  requestAnimationFrame(() => {
+    moved.forEach(el => {
+      el.style.transition = 'transform .42s cubic-bezier(.22, 1, .36, 1)';
+      el.style.transform = '';
+    });
+  });
+
+  setTimeout(() => {
+    moved.forEach(el => {
+      el.style.transition = '';
+      el.style.transform = '';
+    });
+  }, 500);
+}
+
+export function render() {
+  const hash = location.hash || '#/';
+  const isLive = state._lastRenderHash === hash;
+  state._lastRenderHash = hash;
+
+  const app = document.getElementById('app');
+  if (app) app.classList.toggle('live-view', isLive);
+
+  const oldRects = isLive ? captureCardRects() : null;
+
+  renderView();
+
+  if (isLive && oldRects && oldRects.size) {
+    animateCardFlip(oldRects);
+  }
+
+  if (app && !isLive) {
+    app.classList.remove('view-enter');
+    if (state._vtCapturing) {
+      app.querySelectorAll('.card').forEach(el => { el.style.animation = 'none'; });
+    } else {
+      void app.offsetWidth;
+      app.classList.add('view-enter');
+    }
+  }
+
+  if (document.body.classList.contains('m-sheet-open')) {
+    updateMobileSheetHeight();
+  }
+}
+
+export function renderRoute() {
+  const run = () => {
+    window.scrollTo(0, 0);
+    render();
+  };
+  const canVT = typeof document.startViewTransition === 'function' && !prefersReducedMotion();
+  if (!canVT) { run(); return; }
+
+  document.startViewTransition(() => {
+    state._vtCapturing = true;
+    try { run(); }
+    finally { state._vtCapturing = false; }
+  });
+}

@@ -1,0 +1,75 @@
+export const BASE_URL = (window.LIBRARY_CONFIG && window.LIBRARY_CONFIG.baseUrl) || '';
+
+export function slugify(s) {
+  return String(s)
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().trim()
+    .replace(/[^\w\s-]/g, '')
+    .replace(/[\s_-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+export function esc(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+export function debounce(fn, ms = 140) {
+  let t = null;
+  return (...args) => {
+    if (t) clearTimeout(t);
+    t = setTimeout(() => { t = null; fn(...args); }, ms);
+  };
+}
+
+export function prefersReducedMotion() {
+  return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+}
+
+export function matchesSearch(text, q) {
+  if (!q) return true;
+  return String(text).toLowerCase().includes(q.toLowerCase());
+}
+
+export function compareValues(a, b, dir) {
+  if (a == null && b == null) return 0;
+  if (a == null) return 1;
+  if (b == null) return -1;
+  if (a < b) return -1 * dir;
+  if (a > b) return 1 * dir;
+  return 0;
+}
+
+export function stripHtml(html) {
+  const t = document.createElement('div');
+  t.innerHTML = html || '';
+  return (t.textContent || '').trim();
+}
+
+export function parseRoute() {
+  const hash = location.hash.slice(1) || '/';
+  const parts = hash.split('/').filter(Boolean);
+  return { parts, tab: parts[0] || 'series' };
+}
+
+export function coverUrl(book, size = 300) {
+  const path = book && book.cover && book.cover[String(size)] ? book.cover[String(size)] : '';
+  if (!path) return '';
+  return BASE_URL + path;
+}
+
+export function coverImg(book, size, cls, lazy = true) {
+  const url = coverUrl(book, size);
+  const loading = lazy ? 'loading="lazy"' : '';
+  const accent = book && book.accent ? `accent-${book.accent}` : '';
+  const classes = [cls, accent].filter(Boolean).join(' ');
+  if (!url) {
+    const letter = (book && book.title ? book.title.trim()[0] : '?')?.toUpperCase() || '?';
+    return `<div class="cover-placeholder ${classes}" aria-hidden="true">${esc(letter)}</div>`;
+  }
+  return `<img class="${classes}" src="${url}" alt="" ${loading} decoding="async" draggable="false">`;
+}
