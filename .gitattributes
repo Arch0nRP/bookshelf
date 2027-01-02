@@ -1,0 +1,12 @@
+# Keep text files LF in the repo; checkout style follows each person's git settings.
+* text=auto eol=lf
+
+# Windows PowerShell 5.1 wants CRLF (and a UTF-8 BOM, which this file keeps).
+*.ps1 text eol=crlf
+
+# Binary assets: never touch
+*.png binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.webp binary

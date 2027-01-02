@@ -2,7 +2,8 @@
 param(
     [string]$Message,          # skip prompt: pwsh publish.ps1 -Message "foo"
     [switch]$Yes,              # auto-confirm push
-    [switch]$DryRun            # show what would happen, don't commit/push
+    [switch]$DryRun,           # show what would happen, don't commit/push
+    [switch]$All               # also stage changes outside public/ (code, README, ...)
 )
 
 $ErrorActionPreference = "Stop"
@@ -11,6 +12,9 @@ function Write-Step { param($m) Write-Host "▶ $m" -ForegroundColor Cyan }
 function Write-Ok   { param($m) Write-Host "✔ $m" -ForegroundColor Green }
 function Write-Warn { param($m) Write-Host "⚠ $m" -ForegroundColor Yellow }
 function Write-Fail { param($m) Write-Host "✘ $m" -ForegroundColor Red }
+
+# Always work from the repo root, wherever the script was started from
+Set-Location -LiteralPath $PSScriptRoot
 
 # --- Pre-flight checks -------------------------------------------------
 if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
@@ -33,9 +37,24 @@ if ($LASTEXITCODE -ne 0) { throw "export.py failed (exit $LASTEXITCODE)" }
 Write-Ok "Export complete"
 
 # --- Stage & detect changes -------------------------------------------
-Write-Step "Staging public/..."
-git add -A
+# By default only public/ is published. Everything in the repo is public, so other
+# changes (code, config, notes) are listed but left for you to commit on purpose.
+if ($All) {
+    Write-Step "Staging everything (-All)..."
+    git add -A
+} else {
+    Write-Step "Staging public/..."
+    git add -- public
+}
 if ($LASTEXITCODE -ne 0) { throw "git add failed" }
+
+if (-not $All) {
+    $outside = @(git status --porcelain | Where-Object { $_ -notmatch '^[AMDRC] ' })
+    if ($outside.Count -gt 0) {
+        Write-Warn "Changes outside public/ are NOT included (use -All to include them):"
+        $outside | ForEach-Object { Write-Host "  $_" -ForegroundColor DarkGray }
+    }
+}
 
 git diff --cached --quiet
 if ($LASTEXITCODE -eq 0) {
@@ -57,6 +76,7 @@ $Message = $Message.Trim()
 if ([string]::IsNullOrWhiteSpace($Message)) { $Message = $defaultMsg }
 
 if ($DryRun) {
+    git reset -q          # a dry run should not leave anything staged
     Write-Warn "Dry run — would commit with message: '$Message' and push to '$branch'"
     exit 0
 }

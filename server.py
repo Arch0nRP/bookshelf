@@ -144,6 +144,13 @@ class Handler(SimpleHTTPRequestHandler):
             return
         super().handle_error(request, client_address)
 
+    def end_headers(self):
+        # Dev server: never let the browser cache JS/CSS/JSON, or the auto-reload can
+        # come back with stale ES modules. (The SSE response sets its own headers.)
+        if not getattr(self, "_is_sse", False):
+            self.send_header("Cache-Control", "no-store")
+        super().end_headers()
+
     def _write(self, data: bytes):
         self.wfile.write(data)
         self.wfile.flush()
@@ -155,6 +162,7 @@ class Handler(SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def handle_sse(self):
+        self._is_sse = True
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-cache")

@@ -1,14 +1,21 @@
 #!/usr/bin/env python3
 """Export the two Calibre libraries to JSON + cover thumbnails."""
-import json, re, sqlite3, time, unicodedata
-from collections import defaultdict
+import json, re, sqlite3, sys, time, unicodedata
+from collections import Counter, defaultdict
 from datetime import datetime
 from pathlib import Path
+
+try:
+    from PIL import Image
+except ImportError:
+    sys.exit("Pillow is required for cover thumbnails. Install it with:  pip install -r requirements.txt")
 
 ROOT = Path(__file__).parent
 CONFIG = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
 OVERRIDES = json.loads((ROOT / "overrides.json").read_text(encoding="utf-8")) \
             if (ROOT / "overrides.json").exists() else {}
+
+HIDDEN_BOOKS = set(OVERRIDES.get("hidden_books", []))
 
 OUT_DATA   = ROOT / CONFIG["output_dir"]
 OUT_COVERS = ROOT / CONFIG["covers_dir"]
@@ -58,30 +65,70 @@ def split_rank_tags(tags):
 
 def open_readonly(db: Path):
     """Open metadata.db read-only, retrying on lock."""
+    # as_uri() percent-encodes the path; a hand-built "file:" string breaks on # % ?
+    uri = f"{db.resolve().as_uri()}?mode=ro"
     for _ in range(5):
+        conn = None
         try:
-            conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=10)
+            conn = sqlite3.connect(uri, uri=True, timeout=10)
             conn.row_factory = sqlite3.Row
             conn.execute("SELECT 1 FROM books LIMIT 1")
             return conn
         except sqlite3.OperationalError:
-            import time; time.sleep(1)
+            if conn is not None:
+                conn.close()
+            time.sleep(1)
     raise RuntimeError(f"Could not open {db}")
 
 def log(msg):
     print(f"[{datetime.now().strftime('%H:%M:%S')}] {msg}", flush=True)
 
 
+# Counts files that really changed during this run. Used so that `generatedAt`
+# only moves when the published output does (otherwise every export looks like
+# a change to git and publish.ps1 can never say "No changes to publish").
+_changes = 0
+
+def _note_change():
+    global _changes
+    _changes += 1
+
 def write_json(path, data, indent=None):
-    """Atomic JSON write — temp file + replace, so readers never see partial JSON."""
-    tmp = path.with_suffix(path.suffix + ".tmp")
+    """Atomic JSON write (temp file + replace, so readers never see partial JSON).
+    Skips the write when the content is identical, and returns True if it wrote."""
     kwargs = {"ensure_ascii": False}
     if indent is not None:
         kwargs["indent"] = indent
     else:
         kwargs["separators"] = (",", ":")
-    tmp.write_text(json.dumps(data, **kwargs), encoding="utf-8")
+    text = json.dumps(data, **kwargs)
+    if path.exists() and path.read_text(encoding="utf-8") == text:
+        path.touch()  # keep mtime fresh so server.py's needs_export() stays quiet
+        return False
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
     tmp.replace(path)
+    _note_change()
+    return True
+
+def unique_slugs(items, get_slug, label, describe=str):
+    """Give every item a unique slug. `items` must already be in a stable order; the
+    first claimant keeps the plain slug and later ones get -2, -3...
+    Returns the slugs in the same order as `items`. Collisions are logged, because
+    URLs (and the slug-keyed keys in overrides.json) depend on them."""
+    used, out = set(), []
+    for item in items:
+        base = get_slug(item)
+        slug, n = base, 2
+        while slug in used:
+            slug = f"{base}-{n}"
+            n += 1
+        if slug != base:
+            log(f"  warning: {label} slug '{base}' is taken; '{describe(item)}' becomes '{slug}'")
+        used.add(slug)
+        out.append(slug)
+    return out
 
 def read_library(library: Path):
     conn = open_readonly(library / "metadata.db")
@@ -146,7 +193,7 @@ def read_library(library: Path):
         })
     return out
 
-def make_covers(library: Path, raw_id: int, rel_path: str, has_cover: bool, key: str):
+def make_covers(library: Path, rel_path: str, has_cover: bool, key: str):
     if not has_cover:
         return None
     src_dir = library / rel_path
@@ -158,7 +205,6 @@ def make_covers(library: Path, raw_id: int, rel_path: str, has_cover: bool, key:
     if not src:
         return None
 
-    from PIL import Image
     src_mtime = src.stat().st_mtime
     result = {}
     for sz in CONFIG["cover_sizes"]:
@@ -170,10 +216,15 @@ def make_covers(library: Path, raw_id: int, rel_path: str, has_cover: bool, key:
             img = Image.open(src).convert("RGB")
             img.thumbnail((sz, int(sz * 1.5)))
             img.save(out, "WEBP", quality=80)
+            _note_change()
             result[str(sz)] = f"covers/{sz}/{key}.webp"
         except Exception as e:
             print(f"  cover fail {key}: {e}")
     return result or None
+
+# book id -> (library folder, book folder, has_cover). Thumbnails are made later, only
+# for books that survive the hidden filters, so nothing hidden is ever generated.
+COVER_SRC = {}
 
 def process_library(name: str, lib_path: Path):
     log(f"Reading {name}: {lib_path}")
@@ -181,12 +232,10 @@ def process_library(name: str, lib_path: Path):
     log(f"  {len(raw)} books found")
 
     books = []
-    total = len(raw)
-    step = max(1, total // 20)  # ~20 progress lines regardless of library size
 
-    for i, b in enumerate(raw, 1):
+    for b in raw:
         key = f"{name}-{b['raw_id']}"
-        cover = make_covers(lib_path, b["raw_id"], b["path"], b["has_cover"], key)
+        COVER_SRC[key] = (lib_path, b["path"], b["has_cover"])
 
         tags, tier, toread = split_rank_tags(b["tags"])
         display_tags, accent = split_accent_tags(tags)
@@ -209,14 +258,21 @@ def process_library(name: str, lib_path: Path):
             "title": b["title"], "authors": b["authors"],
             "series": b["series"], "series_index": b["series_index"],
             "tags": display_tags, "accent": accent, "type": typ,
-            "comment": b["comment"], "year": year, "cover": cover,
+            "comment": b["comment"], "year": year, "cover": None,
             "tier": tier, "toread": toread, "added": b["added"],
         })
 
-        if i % step == 0 or i == total:
-            log(f"  processed {i}/{total}")
-
     return books
+
+def apply_covers(books):
+    """Build thumbnails for the given (visible) books and record their paths."""
+    total = len(books)
+    step = max(1, total // 20)  # ~20 progress lines regardless of library size
+    for i, b in enumerate(books, 1):
+        lib_path, rel_path, has_cover = COVER_SRC[b["id"]]
+        b["cover"] = make_covers(lib_path, rel_path, has_cover, b["id"])
+        if i % step == 0 or i == total:
+            log(f"  thumbnails {i}/{total}")
 
 def build_series(books):
     """Group series-library books by series; everything without a series is a standalone."""
@@ -225,11 +281,16 @@ def build_series(books):
     for b in books:
         (by_series[b["series"]] if b["series"] else standalones).append(b)
 
+    renames = OVERRIDES.get("series_renames", {})
+    # Stable order so that, if two series slugify the same, the same one always wins
+    names = sorted(by_series, key=lambda n: (n.lower(), n))
+    slugs = unique_slugs(names, lambda n: renames.get(n, slugify(n)), "series")
+
     out = []
-    for name, sbooks in by_series.items():
+    for name, slug in zip(names, slugs):
+        sbooks = by_series[name]
         sbooks.sort(key=lambda x: (x["series_index"] if x["series_index"] is not None else 9999,
                                    x["title"].lower()))
-        slug = OVERRIDES.get("series_renames", {}).get(name, slugify(name))
 
         indices = [b["series_index"] for b in sbooks if b["series_index"] is not None]
         whole = [i for i in indices if float(i).is_integer()]
@@ -245,7 +306,8 @@ def build_series(books):
         # earliest year / type summary
         years = [b["year"] for b in sbooks if b["year"]]
         types = [b["type"] for b in sbooks if b["type"]]
-        series_type = max(set(types), key=types.count) if types else None
+        # Counter keeps first-seen order on ties, so the result is the same on every run
+        series_type = Counter(types).most_common(1)[0][0] if types else None
 
         # one tier for the whole series: any book can carry the tag, highest wins
         tiers = {b["tier"] for b in sbooks if b["tier"]}
@@ -271,11 +333,9 @@ def build_series(books):
             "type": series_type,
         })
 
-    featured = [f["slug"] if isinstance(f, dict) else f for f in OVERRIDES.get("featured", [])]
+    featured = {f["slug"] if isinstance(f, dict) else f for f in OVERRIDES.get("featured", [])}
     for s in out:
         s["featured"] = s["slug"] in featured
-        s["featuredNote"] = next((f.get("note") for f in OVERRIDES.get("featured", [])
-                                  if isinstance(f, dict) and f["slug"] == s["slug"]), None)
 
     out.sort(key=lambda x: x["name"].lower())
     return out, standalones
@@ -296,10 +356,13 @@ def build_authors(all_books, series_list):
             if b["id"] in series_by_book_id:
                 entry["series"].add(series_by_book_id[b["id"]])
 
+    entries = sorted(by_author.values(), key=lambda e: (e["name"].lower(), e["name"]))
+    slugs = unique_slugs(entries, lambda e: e["slug"], "author", lambda e: e["name"])
+
     result = []
-    for e in by_author.values():
+    for e, slug in zip(entries, slugs):
         result.append({
-            "slug": e["slug"], "name": e["name"],
+            "slug": slug, "name": e["name"],
             "bookCount": len(e["books"]),
             "series": sorted(e["series"]),
             "books": sorted(e["books"]),
@@ -307,15 +370,23 @@ def build_authors(all_books, series_list):
     result.sort(key=lambda x: x["name"].lower())
     return result
 
-def build_stats(series_list, standalones, all_books):
-    return {
+def build_stats(series_list, standalones, all_books, path):
+    stats = {
         "totalBooks": len(all_books),
         "totalSeries": len(series_list),
         "totalStandalones": len(standalones),
         "completeSeries": sum(1 for s in series_list if s["complete"]),
         "seriesWithGaps": sum(1 for s in series_list if s["gaps"]),
-        "generatedAt": datetime.now().isoformat(),
     }
+    # Keep the old timestamp when nothing published has changed since then
+    previous = None
+    if path.exists():
+        try:
+            previous = json.loads(path.read_text(encoding="utf-8")).get("generatedAt")
+        except (ValueError, OSError):
+            pass
+    stats["generatedAt"] = previous if (previous and _changes == 0) else datetime.now().isoformat()
+    return stats
 
 def write_synopses(books):
     """One small file per book, fetched only when it is shown.
@@ -330,12 +401,11 @@ def write_synopses(books):
             continue
         path = folder / f"{b['id']}.json"
         wanted.add(path.name)
-        new = json.dumps({"html": text}, ensure_ascii=False, separators=(",", ":"))
-        if not path.exists() or path.read_text(encoding="utf-8") != new:
-            write_json(path, {"html": text})
+        write_json(path, {"html": text})  # skips the write if identical
     for old in folder.glob("*.json"):
         if old.name not in wanted:
             old.unlink()
+            _note_change()
 
 def main():
     start = time.time()
@@ -347,7 +417,7 @@ def main():
 
     log("Stage 2/5: grouping series")
     # Drop hidden books first, so they don't count towards any series
-    hidden_books = set(OVERRIDES.get("hidden_books", []))
+    hidden_books = HIDDEN_BOOKS
     series_raw = [b for b in series_raw if b["id"] not in hidden_books]
     standalone_raw = [b for b in standalone_raw if b["id"] not in hidden_books]
 
@@ -363,15 +433,20 @@ def main():
     # Don't publish thumbnails of anything hidden
     for bid in hidden_books | hidden_ids:
         for sz in CONFIG["cover_sizes"]:
-            (OUT_COVERS / str(sz) / f"{bid}.webp").unlink(missing_ok=True)
+            stale = OUT_COVERS / str(sz) / f"{bid}.webp"
+            if stale.exists():
+                stale.unlink()
+                _note_change()
 
-    log("Stage 3/5: building authors")
+    log("Stage 3/5: thumbnails")
+    apply_covers(all_books)
+    by_id = {b["id"]: b for b in all_books}
+    for s in series_list:
+        s["firstCover"] = by_id[s["firstBookId"]]["cover"]
+
     authors = build_authors(all_books, series_list)
 
-    log("Stage 4/5: building stats")
-    stats = build_stats(series_list, all_standalones, all_books)
-
-    log("Stage 5/5: writing JSON files")
+    log("Stage 4/5: writing JSON files")
     # all_standalones holds the same dicts, so this strips their text too
     write_synopses(all_books)
     books_dict = {b["id"]: b for b in all_books}
@@ -380,9 +455,19 @@ def main():
     write_json(OUT_DATA / "standalones.json", all_standalones)
     write_json(OUT_DATA / "books.json", books_dict)
     write_json(OUT_DATA / "authors.json", authors)
+
+    # Stats last: its timestamp depends on whether anything above changed
+    log("Stage 5/5: building stats")
+    stats = build_stats(series_list, all_standalones, all_books, OUT_DATA / "stats.json")
     write_json(OUT_DATA / "stats.json", stats, indent=2)
-    write_json(OUT_DATA / "featured.json", OVERRIDES.get("featured", []))
-    write_json(OUT_DATA / "overrides.json", OVERRIDES) 
+
+    # overrides.json lists hidden slugs/ids, so it must never be published. These
+    # two files were published by older versions: remove them if they are still there.
+    for old in ("overrides.json", "featured.json"):
+        stale = OUT_DATA / old
+        if stale.exists():
+            stale.unlink()
+            log(f"  removed stale public/data/{old}")
 
 if __name__ == "__main__":
     main()

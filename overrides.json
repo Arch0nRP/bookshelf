@@ -2,10 +2,6 @@
   "completed_series": [],
   "series_totals": {},
   "featured": [],
-  "hall_of_fame": [
-    { "kind": "series", "slug": "", "note": "Ranked" },
-    { "kind": "book", "id": "", "note": "Ranked" }
-  ],
   "series_renames": {},
   "hidden_series": [],
   "hidden_books": []
