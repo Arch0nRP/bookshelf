@@ -388,6 +388,37 @@ def build_stats(series_list, standalones, all_books, path):
     stats["generatedAt"] = previous if (previous and _changes == 0) else datetime.now().isoformat()
     return stats
 
+def write_changelog(books, series_list, hidden_ids, hidden_series):
+    """Compare with the last export. Must run before books.json/series.json are rewritten."""
+    def load(name, default):
+        try:
+            return json.loads((OUT_DATA / name).read_text(encoding="utf-8"))
+        except (ValueError, OSError):
+            return default
+    old_books = load("books.json", {})
+    done = {s["slug"] for s in load("series.json", []) if s.get("complete")}
+    now = {b["id"] for b in books}
+    new = {}
+    if old_books:  # the very first export is not "everything added"
+        new["added"] = [{"id": b["id"], "title": b["title"]} for b in books if b["id"] not in old_books]
+        new["removed"] = [{"id": i, "title": b["title"]} for i, b in old_books.items() if i not in now]
+        new["completed"] = [{"id": s["slug"], "title": s["name"]} for s in series_list
+                            if s["complete"] and s["slug"] not in done]
+    log_data = load("changelog.json", [])
+    if any(new.values()):
+        today = datetime.now().date().isoformat()
+        if not log_data or log_data[0]["date"] != today:
+            log_data.insert(0, {"date": today})
+        for key, items in new.items():
+            log_data[0][key] = log_data[0].get(key, []) + items
+    # never publish anything hidden, including in older entries
+    secret = set(hidden_ids) | set(hidden_series)
+    for day in log_data:
+        for key in ("added", "removed", "completed"):
+            day[key] = [x for x in day.get(key, []) if x["id"] not in secret]
+    log_data = [d for d in log_data if d["added"] or d["removed"] or d["completed"]]
+    write_json(OUT_DATA / "changelog.json", log_data[:100])
+
 def write_synopses(books):
     """One small file per book, fetched only when it is shown.
     Removes files for books that are gone or hidden."""
@@ -445,6 +476,7 @@ def main():
         s["firstCover"] = by_id[s["firstBookId"]]["cover"]
 
     authors = build_authors(all_books, series_list)
+    write_changelog(all_books, series_list, hidden_books | hidden_ids, hidden_series)
 
     log("Stage 4/5: writing JSON files")
     # all_standalones holds the same dicts, so this strips their text too

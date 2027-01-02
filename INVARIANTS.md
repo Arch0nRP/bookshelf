@@ -36,7 +36,7 @@
 2. **Mobile series detail is two views** driven by URL:
    - `#/series/:slug` → book list view.
    - `#/series/:slug/:bookId` → synopsis view (bookId must belong to the series).
-   Desktop keeps locked two-pane for both.
+   On desktop `#/series/:slug` is a grid page and `/:bookId` is the two-pane view (page scrolls, book list is sticky).
 3. **Desktop series pane updates in place** on book click / arrow keys (`selectSeriesBook` →
    `updateDesktopSeriesSelection`), preserving list scroll and updating `state._lastRenderHash`.
 4. **Filters**: only `state.filters` is truth. Desktop controls and mobile sheet are views.
@@ -57,7 +57,7 @@
    it was hidden remains in git history — treat hidden items as unlisted, not private.
 10. **No service worker** currently.
 11. **Grid/list view** is `state.viewMode`, saved in localStorage.
-12. **Pagination**: `PAGE_SIZE` (100) per section in `state.pages`; reset on filter or route change.
+12. **Pagination**: `PAGE_SIZE` (100, rounded up to a full desktop grid row) per section in `state.pages`; Cover Wall is unpaginated; reset on filter or route change.
 13. **Mobile history**: list → synopsis pushes an entry; prev/next replaces it.
 14. **Hidden items** are left out of all exported book data, and their thumbnails are deleted. Their slugs/ids
     exist only in the unpublished root `overrides.json`.
@@ -88,3 +88,5 @@ authors, tags, tag detail, tier list, wall, light/dark, pink series, hover previ
 `/` shortcut, route transitions, browser tab title per page, tag chips (two tags that slugify the same).
 Mobile (<=720px): 2-col grid, tabs scroll, series list → synopsis → back, prev/next, search sheet
 simple + advanced, tag/author detail keeps tabs/icons, header auto-hide, resize across 720px.
+## Routes
+`#/` Home, `#/series` series list, `#/wall` covers + stats, `#/log` changelog (`data/changelog.json`, written by export.py).

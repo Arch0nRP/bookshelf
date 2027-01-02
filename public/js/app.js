@@ -4,7 +4,7 @@ import {
   toggleViewMode, updateViewToggle, syncThemeColor
 } from './state.js';
 import { setFilters, resetFilters } from './filters.js';
-import { render, renderRoute, selectSeriesBook } from './views.js';
+import { render, renderRoute, selectSeriesBook, gridPageSize } from './views.js';
 import { hidePreview } from './preview.js';
 import {
   setMobileRenderCallback, openMobileSheet, closeMobileSheet,
@@ -178,7 +178,7 @@ function bindEvents() {
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
 
     const { parts, tab } = parseRoute();
-    if (tab !== 'series' || !parts[1]) return;
+    if (tab !== 'series' || !parts[2]) return;
     const s = state.series.find(x => x.slug === parts[1]);
     if (!s) return;
 
@@ -188,12 +188,21 @@ function bindEvents() {
     const idx = ordered.findIndex(b => b.id === state.selectedSeriesBookId);
     if (idx < 0) return;
 
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+    if (e.key === 'ArrowLeft') {
       if (idx > 0) { e.preventDefault(); selectSeriesBook(ordered[idx - 1].id); }
-    } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+    } else if (e.key === 'ArrowRight') {
       if (idx < ordered.length - 1) { e.preventDefault(); selectSeriesBook(ordered[idx + 1].id); }
     }
   });
+
+  document.querySelector('.brand').addEventListener('click', () => {
+    resetFilters();
+    if ((location.hash || '#/') === '#/') render();
+  });
+
+  window.addEventListener('resize', debounce(() => {
+    if (document.querySelector('.pagination') && gridPageSize() !== state.pageSize) render();
+  }, 200));
 
   const toTop = document.getElementById('to-top');
   if (toTop) {
@@ -243,6 +252,7 @@ async function boot() {
   updateViewToggle();
   updateMobileFilterIndicator();
   if (location.hash.startsWith('#/hall')) history.replaceState(null, '', '#/tiers'); // old links
+  if (location.hash === '#/stats') history.replaceState(null, '', '#/wall');
   history.replaceState({ ...history.state, seen: true }, '');
   render();
 }

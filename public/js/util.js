@@ -58,7 +58,7 @@ export function parseRoute() {
   const parts = hash.split('/').filter(Boolean).map(p => {
     try { return decodeURIComponent(p); } catch { return p; }
   });
-  return { parts, tab: parts[0] || 'series' };
+  return { parts, tab: parts[0] || 'home' };
 }
 
 export function coverUrl(book, size = 300) {

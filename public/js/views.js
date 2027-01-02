@@ -1,6 +1,6 @@
 import { state, getSeriesAccent, PAGE_SIZE, setPage, resetPages } from './state.js';
 import {
-  esc, parseRoute, prefersReducedMotion, coverImg, coverUrl
+  BASE_URL, esc, parseRoute, prefersReducedMotion, coverImg, coverUrl
 } from './util.js';
 import {
   hasActiveFilters, getFilteredSortedSeries, getFilteredSortedStandalones,
@@ -20,8 +20,8 @@ import { updateMobileFilterIndicator, updateMobileSheetHeight } from './mobile-s
 
 const SITE_TITLE = 'My Bookshelf';
 const TAB_TITLES = {
-  standalones: 'Standalones', standalone: 'Standalones', authors: 'Authors', author: 'Authors',
-  tags: 'Tags', tiers: 'My Tier-list', wall: 'Cover Wall', stats: 'Stats',
+  series: 'Series', standalones: 'Standalones', standalone: 'Standalones', authors: 'Authors', author: 'Authors',
+  tags: 'Tags', tiers: 'My Tier-list', wall: 'Cover Wall', log: 'Changelog',
 };
 
 function setTitle(label) {
@@ -61,16 +61,28 @@ export function setBreadcrumb(segments) {
   });
 }
 
+/* Round the page size up so the last grid row is full (desktop grid only). */
+export function gridPageSize() {
+  if (state.viewMode === 'list' || window.matchMedia('(max-width: 720px)').matches) return PAGE_SIZE;
+  const probe = document.createElement('div');
+  probe.className = 'grid';
+  document.getElementById('app').appendChild(probe);
+  const cols = getComputedStyle(probe).gridTemplateColumns.split(' ').length || 1;
+  probe.remove();
+  return Math.ceil(PAGE_SIZE / cols) * cols;
+}
+
 function getPaginated(items, key) {
   const total = items.length;
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const size = state.pageSize = gridPageSize();
+  const totalPages = Math.max(1, Math.ceil(total / size));
   let page = state.pages[key] || 1;
   if (page > totalPages) page = totalPages;
   if (page < 1) page = 1;
   state.pages[key] = page;
-  const start = (page - 1) * PAGE_SIZE;
+  const start = (page - 1) * size;
   return {
-    items: items.slice(start, start + PAGE_SIZE),
+    items: items.slice(start, start + size),
     page,
     totalPages,
     total,
@@ -131,8 +143,8 @@ function renderPagination(key, page, totalPages, total) {
 
   const info = document.createElement('div');
   info.className = 'page-info';
-  const start = (page - 1) * PAGE_SIZE + 1;
-  const end = Math.min(page * PAGE_SIZE, total);
+  const start = (page - 1) * state.pageSize + 1;
+  const end = Math.min(page * state.pageSize, total);
   info.textContent = `Showing ${start}–${end} of ${total}`;
   nav.appendChild(info);
 
@@ -220,12 +232,13 @@ function updateDesktopSeriesSelection(s, ordered, sel) {
   rightExisting.replaceWith(newRight);
 
   setBreadcrumb([
-    { label: 'Series', href: '#/' },
+    { label: 'Series', href: '#/series' },
     { label: s.name, href: `#/series/${s.slug}` },
     { label: sel.title, href: null },
   ]);
 
   wireImageFades(newRight);
+  if (window.scrollY) window.scrollTo(0, 0);
 
   requestAnimationFrame(() => {
     const selectedEl = document.querySelector('.series-list .book-item.selected');
@@ -359,7 +372,7 @@ function renderSeriesDetail(app, slug, specificBookId) {
       app.appendChild(wrap);
 
       setBreadcrumb([
-        { label: 'Series', href: '#/' },
+        { label: 'Series', href: '#/series' },
         { label: s.name, href: `#/series/${s.slug}` },
         { label: sel.title, href: null },
       ]);
@@ -400,13 +413,38 @@ function renderSeriesDetail(app, slug, specificBookId) {
     app.appendChild(listWrap);
 
     setBreadcrumb([
-      { label: 'Series', href: '#/' },
+      { label: 'Series', href: '#/series' },
       { label: s.name, href: null },
     ]);
     return;
   }
 
-  /* ---------- DESKTOP: locked two-pane ---------- */
+  if (!validBookId) {
+    const badge = s.complete ? 'Complete' : (s.gaps && s.gaps.length ? `${s.gaps.length} missing` : '');
+    const page = document.createElement('div');
+    page.className = seriesPink ? 'pink-accent' : '';
+    page.innerHTML = `<h2 class="section-title">${esc(s.name)}</h2>
+      <p class="series-sub">${esc(s.authors.join(', '))} · ${s.bookCount} book${s.bookCount === 1 ? '' : 's'}${badge ? ` <span class="badge">${badge}</span>` : ''}</p>`;
+    const list = state.viewMode === 'list';
+    const wrap = document.createElement('div');
+    wrap.className = list ? 'catalog-list' : 'grid';
+    ordered.forEach(b => {
+      const a = document.createElement('a');
+      a.href = `#/series/${slug}/${b.id}`;
+      a.className = list ? 'catalog-item' : 'card';
+      const meta = [b.series_index != null ? `#${b.series_index}` : '', b.year].filter(Boolean).join(' · ');
+      a.innerHTML = list
+        ? `${coverImg(b, 100, 'catalog-thumb')}<div class="catalog-info"><div class="catalog-title">${esc(b.title)}</div><div class="catalog-meta">${esc(meta)}</div></div>`
+        : `${coverImg(b, 300, '')}<div class="title">${esc(b.title)}</div><div class="sub">${esc(meta)}</div>`;
+      wrap.appendChild(a);
+    });
+    page.appendChild(wrap);
+    app.appendChild(page);
+    setBreadcrumb([{ label: 'Series', href: '#/series' }, { label: s.name, href: null }]);
+    return;
+  }
+
+  /* ---------- DESKTOP: two-pane ---------- */
   const layout = document.createElement('div');
   layout.className = 'series-detail-layout' + (seriesPink ? ' pink-accent' : '');
 
@@ -438,8 +476,18 @@ function renderSeriesDetail(app, slug, specificBookId) {
   layout.appendChild(right);
   app.appendChild(layout);
 
+  // The book list stays in view while the page scrolls
+  const head = document.querySelector('header');
+  const top = (getComputedStyle(head).position === 'sticky' ? head.offsetHeight : 0) + 12;
+  listEl.style.top = `${top}px`;
+  listEl.style.maxHeight = `calc(100vh - ${top + 12}px)`;
+  requestAnimationFrame(() => {
+    const on = listEl.querySelector('.selected');
+    if (on) listEl.scrollTop = on.offsetTop - listEl.firstElementChild.offsetTop;
+  });
+
   setBreadcrumb([
-    { label: 'Series', href: '#/' },
+    { label: 'Series', href: '#/series' },
     { label: s.name, href: `#/series/${s.slug}` },
     { label: sel.title, href: null },
   ]);
@@ -691,7 +739,7 @@ function renderTierPage(app, slug) {
 
 function renderStats(app) {
   const grid = document.createElement('div');
-  grid.className = 'stats-grid';
+  grid.className = 'stats-grid wall-stats';
   const items = [
     ['Total books', state.stats.totalBooks],
     ['Series', state.stats.totalSeries],
@@ -722,6 +770,7 @@ function wallCover(book) {
 }
 
 function renderWall(app) {
+  renderStats(app);
   const standaloneBooks = state.standalones.slice();
   const seriesBooks = [];
   state.series.forEach(s => {
@@ -738,10 +787,9 @@ function renderWall(app) {
     h.textContent = `Standalones (${standaloneBooks.length})`;
     app.appendChild(h);
 
-    const { items, page, totalPages, total } = getPaginated(standaloneBooks, 'wallStandalones');
     const wall = document.createElement('div');
     wall.className = 'wall';
-    items.forEach(b => {
+    standaloneBooks.forEach(b => {
       const isPink = b.accent === 'pinkgold';
       const wrap = document.createElement('a');
       wrap.className = 'wall-item' + (isPink ? ' accent-pinkgold pink-accent' : (b.accent ? ` accent-${b.accent}` : ''));
@@ -754,8 +802,6 @@ function renderWall(app) {
     });
     app.appendChild(wall);
 
-    const pg = renderPagination('wallStandalones', page, totalPages, total);
-    if (pg) app.appendChild(pg);
   }
 
   if (seriesBooks.length) {
@@ -764,10 +810,9 @@ function renderWall(app) {
     h.textContent = `Series (${seriesBooks.length} books)`;
     app.appendChild(h);
 
-    const { items, page, totalPages, total } = getPaginated(seriesBooks, 'wallSeries');
     const wall = document.createElement('div');
     wall.className = 'wall';
-    items.forEach(({ book, seriesSlug, seriesPink }) => {
+    seriesBooks.forEach(({ book, seriesSlug, seriesPink }) => {
       const isPink = seriesPink || book.accent === 'pinkgold';
       const wrap = document.createElement('a');
       wrap.className = 'wall-item' + (isPink ? ' accent-pinkgold pink-accent' : (book.accent ? ` accent-${book.accent}` : ''));
@@ -780,8 +825,6 @@ function renderWall(app) {
     });
     app.appendChild(wall);
 
-    const pg = renderPagination('wallSeries', page, totalPages, total);
-    if (pg) app.appendChild(pg);
   }
 
   if (!standaloneBooks.length && !seriesBooks.length) {
@@ -790,6 +833,40 @@ function renderWall(app) {
     e.textContent = 'No books to display.';
     app.appendChild(e);
   }
+}
+
+function renderHome(app) {
+  const books = Object.values(state.books);
+  if (books.length) {
+    const b = books[Math.floor(Date.now() / 864e5) % books.length];
+    const series = state.bookToSeriesSlug[b.id];
+    app.insertAdjacentHTML('beforeend', `<div class="section-title">Book of the day</div>
+      <a class="home-pick" href="${series ? `#/series/${series}/${b.id}` : `#/standalone/${b.id}`}">
+        ${coverImg(b, 300, '', false)}
+        <div><h2>${esc(b.title)}</h2><p>${esc((b.authors || []).join(', '))}</p></div></a>`);
+  }
+  [['Recently added', recentEntries(), 'homeRecent'],
+   ['My S tier', visibleEntries().filter(e => e.data.tier === 'S'), 'homeTop']].forEach(([label, entries, key]) => {
+    if (!entries.length) return;
+    app.insertAdjacentHTML('beforeend', `<div class="section-title">${label}</div>`);
+    app.appendChild(buildRow(entries, key));
+  });
+}
+
+async function renderLog(app) {
+  const box = document.createElement('div');
+  box.className = 'changelog';
+  app.appendChild(box);
+  let log = [];
+  try {
+    const r = await fetch(BASE_URL + 'data/changelog.json');
+    if (r.ok) log = await r.json();
+  } catch { /* shown as empty */ }
+  if (!log.length) { box.innerHTML = '<p class="empty-state">No changes recorded yet. New books will appear here after your next export.</p>'; return; }
+  box.innerHTML = log.map(day => `<h2 class="section-title">${esc(new Date(day.date + 'T00:00').toLocaleDateString(undefined, { dateStyle: 'long' }))}</h2>`
+    + [['added', 'Added'], ['completed', 'Series completed'], ['removed', 'Removed']]
+      .filter(([k]) => day[k] && day[k].length)
+      .map(([k, label]) => `<h3>${label} (${day[k].length})</h3><ul>${day[k].map(x => `<li>${esc(x.title)}</li>`).join('')}</ul>`).join('')).join('');
 }
 
 function renderSearchResults(app) {
@@ -833,10 +910,9 @@ function renderView() {
   if (headerEl) headerEl.classList.remove('mobile-hidden');
   updateMobileFilterIndicator();
 
-  const isSeriesDetail = tab === 'series' && !!parts[1];
+  const isSeriesDetail = tab === 'series' && !!parts[2];
   const isReadingDetail = (tab === 'series' && !!parts[1])
     || (tab === 'standalone' && !!parts[1]);
-  document.documentElement.classList.toggle('series-detail-active', isSeriesDetail);
   document.body.classList.toggle('series-detail-active', isSeriesDetail);
   document.body.classList.toggle('reading-detail', isReadingDetail);
 
@@ -868,7 +944,8 @@ function renderView() {
     tags: 'tags',
     tiers: 'tiers',
     wall: 'wall',
-    stats: 'stats',
+    log: 'log',
+    home: 'home',
   };
   const activeTab = tabMap[tab] || tab;
   document.querySelectorAll('.tabs a').forEach(a => {
@@ -884,7 +961,8 @@ function renderView() {
   }
 
   if (tab === 'series' && parts[1]) return renderSeriesDetail(app, parts[1], parts[2]);
-  if (tab === 'series' || !tab) return renderSeriesList(app);
+  if (tab === 'home') return renderHome(app);
+  if (tab === 'series') return renderSeriesList(app);
   if (tab === 'standalones') return renderStandalones(app);
   if (tab === 'standalone' && parts[1]) return renderStandaloneDetail(app, parts[1]);
   if (tab === 'authors') return renderAuthors(app);
@@ -893,7 +971,7 @@ function renderView() {
   if (tab === 'tags') return renderTags(app);
   if (tab === 'tiers' && parts[1]) return renderTierPage(app, parts[1]);
   if (tab === 'tiers') return renderTierList(app);
-  if (tab === 'stats') return renderStats(app);
+  if (tab === 'log') return renderLog(app);
   if (tab === 'wall') return renderWall(app);
 
   app.innerHTML = '<p class="empty-state">Not found.</p>';
@@ -1000,7 +1078,7 @@ export function renderRoute() {
 
   // Restore on browser Back/Forward, and when returning up from a deeper page
   const traversed = !!(history.state && history.state.seen);
-  const goingUp = isDeeper(from) && from.startsWith(to === '#/' ? '#/series/' : to);
+  const goingUp = isDeeper(from) && to !== '#/' && from.startsWith(to);
   const fromBook = /^#\/(series|standalone)\/[^/]/.test(from) && !/^#\/(series|standalone)\/[^/]/.test(to);
   const place = (traversed || goingUp || fromBook) ? places.get(to) : null;
   markVisited();
