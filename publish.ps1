@@ -1,4 +1,4 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 param(
     [string]$Message,          # skip prompt: pwsh publish.ps1 -Message "foo"
     [switch]$Yes,              # auto-confirm push
