@@ -154,6 +154,14 @@ function bindEvents() {
     renderRoute();
   });
 
+  // Back/Forward between pages of one list: the hash is the same, so no hashchange fires
+  window.addEventListener('popstate', e => {
+    if ((location.hash || '#/') !== state._lastRenderHash || !e.state?.pages) return;
+    state.pages = { ...e.state.pages };
+    render();
+    window.scrollTo(0, 0);
+  });
+
   window.addEventListener('scroll', hidePreview, true);
   window.addEventListener('resize', () => {
     hidePreview();
@@ -254,6 +262,7 @@ async function boot() {
   if (location.hash.startsWith('#/hall')) history.replaceState(null, '', '#/tiers'); // old links
   if (location.hash === '#/stats') history.replaceState(null, '', '#/wall');
   history.replaceState({ ...history.state, seen: true }, '');
+  Object.assign(state.pages, history.state.pages); // same page after a reload
   render();
 }
 

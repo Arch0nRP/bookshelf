@@ -1464,7 +1464,6 @@ main:has(.author-row) { max-width: 760px; }
     flex-shrink: 0;
   }
   .icon-btn { display: inline-flex; }
-  #mobile-filter-btn { display: none !important; }
 
   #mobile-search-btn.has-filters {
     border-color: var(--gold);
@@ -2229,6 +2228,7 @@ a.log-item:hover img, a.log-item:hover .cover-placeholder { transform: translate
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+  line-clamp: 2;
   overflow: hidden;
   margin-top: 8px;
   font-size: 14px;
@@ -2346,4 +2346,29 @@ div:not(.live) > .nook > i, div:not(.live) .window :is(.rain, .snow) { display: 
 @media (max-width: 720px) {
   .m-synopsis-view { padding-bottom: 0; }
   body.reading-detail main { padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
+}
+/* Detail glow, series fan, cover sheen, book-to-book slide */
+.detail-layout, .series-selected, .m-synopsis-view { position: relative; isolation: isolate; }
+.cover-glow { position: absolute; z-index: -1; top: 0; left: 0; width: 100%; height: 300px; object-fit: cover; filter: blur(60px); opacity: .25; pointer-events: none; animation: glowIn .8s ease; }
+@keyframes glowIn { from { opacity: 0; } }
+@media (hover: hover) {
+  .card:hover .cover-stack .front { transform: translate(-3px, -2px) rotate(-1.5deg); }
+  .card:hover .cover-stack .mid   { transform: translateX(3px) rotate(4.5deg); }
+  .card:hover .cover-stack .back  { transform: translateX(6px) rotate(8deg); }
+  .card.sheen:not(:has(.cover-stack))::after, .card.sheen .cover-stack::after {
+    content: ''; position: absolute; z-index: 4; pointer-events: none; border-radius: 5px; aspect-ratio: 2 / 3;
+    background: linear-gradient(115deg, transparent 40%, #fff6 50%, transparent 60%) 150% 0 / 300% 100% no-repeat;
+  }
+  .card.sheen:not(:has(.cover-stack))::after { top: 8px; left: 8px; right: 8px; translate: 0 -7px; }
+  .card.sheen .cover-stack::after { left: 0; bottom: 0; width: 88%; height: 92%; aspect-ratio: auto; }
+  .card.sheen .cover-stack:has(.front:only-child)::after { width: 100%; height: 100%; }
+  .card.sheen:hover::after, .card.sheen:hover .cover-stack::after { background-position: -50% 0; transition: background-position .8s ease; }
+}
+.slide-next { animation: slideNext .32s cubic-bezier(.22, 1, .36, 1) both; }
+.slide-prev { animation: slidePrev .32s cubic-bezier(.22, 1, .36, 1) both; }
+@keyframes slideNext { from { opacity: 0; transform: translateX(28px); } }
+@keyframes slidePrev { from { opacity: 0; transform: translateX(-28px); } }
+@media (prefers-reduced-motion: reduce) {
+  .slide-next, .slide-prev, .cover-glow { animation: none; }
+  .card.sheen::after, .card.sheen .cover-stack::after { display: none; }
 }

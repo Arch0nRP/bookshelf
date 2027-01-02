@@ -1,4 +1,4 @@
-import { BASE_URL, slugify } from './util.js';
+import { BASE_URL, slugify, compareText } from './util.js';
 import { icon } from './icons.js';
 
 export const PAGE_SIZE = 100;
@@ -51,6 +51,9 @@ export async function loadLibraryData() {
     getJson('data/authors.json'),
     getJson('data/stats.json'),
   ]);
+  series.sort((a, b) => compareText(a.name, b.name));
+  standalones.sort((a, b) => compareText(a.title, b.title));
+  authors.sort((a, b) => compareText(a.name, b.name));
   Object.assign(state, { series, standalones, books, authors, stats });
 
   Object.values(books).forEach(b => {
@@ -83,7 +86,7 @@ export function populateFilters() {
   state.series.forEach(s => {
     s.authors.forEach(a => authors.add(a));
     if (s.type) types.add(s.type);
-    if (s.earliestYear) years.add(s.earliestYear);
+    s.books.forEach(id => { if (state.books[id]?.year) years.add(state.books[id].year); });
   });
   state.standalones.forEach(b => {
     b.authors.forEach(a => authors.add(a));
@@ -93,7 +96,7 @@ export function populateFilters() {
   const fill = (id, values) => {
     const el = document.getElementById(id);
     if (!el) return;
-    [...values].sort().forEach(v => {
+    [...values].sort(compareText).forEach(v => {
       const o = document.createElement('option');
       o.value = v;
       o.textContent = v;

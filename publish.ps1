@@ -39,6 +39,7 @@ Write-Ok "Export complete"
 # --- Stage & detect changes -------------------------------------------
 # By default only public/ is published. Everything in the repo is public, so other
 # changes (code, config, notes) are listed but left for you to commit on purpose.
+$indexBefore = git write-tree   # so -DryRun can put your staged files back
 if ($All) {
     Write-Step "Staging everything (-All)..."
     git add -A
@@ -58,6 +59,18 @@ if (-not $All) {
 
 git diff --cached --quiet
 if ($LASTEXITCODE -eq 0) {
+    # A failed or declined push leaves commits behind: send those
+    $track = git for-each-ref --format='%(upstream:track)' "refs/heads/$branch"
+    if ("$track" -match 'ahead') {
+        Write-Warn "Commits not pushed yet:"
+        git log --oneline '@{u}..HEAD'
+        if ($DryRun) { exit 0 }
+        if (-not $Yes -and (Read-Host "Push to '$branch'? [Y/n]") -match '^[Nn]') { exit 1 }
+        git push
+        if ($LASTEXITCODE -ne 0) { throw "git push failed" }
+        Write-Ok "Pushed."
+        exit 0
+    }
     Write-Warn "No changes to publish."
     exit 0
 }
@@ -76,7 +89,7 @@ $Message = $Message.Trim()
 if ([string]::IsNullOrWhiteSpace($Message)) { $Message = $defaultMsg }
 
 if ($DryRun) {
-    git reset -q          # a dry run should not leave anything staged
+    git read-tree $indexBefore   # restore what was staged before
     Write-Warn "Dry run — would commit with message: '$Message' and push to '$branch'"
     exit 0
 }

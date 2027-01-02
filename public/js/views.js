@@ -112,6 +112,7 @@ function renderPagination(key, page, totalPages, total) {
   nav.setAttribute('aria-label', 'Pagination');
 
   const goTo = (p) => {
+    history.pushState({ ...history.state }, ''); // render() writes the new page into this entry
     setPage(key, p);
     render();
     window.scrollTo({
@@ -173,6 +174,12 @@ function appendItems(parent, items, keyPrefix, type) {
   parent.appendChild(wrap);
 }
 
+/* Soft blur of the cover behind a detail page. */
+function addGlow(box, book) {
+  const url = coverUrl(book, 100);
+  if (url) box.insertAdjacentHTML('afterbegin', `<img class="cover-glow" data-fade-wired="1" src="${url}" alt="">`);
+}
+
 function buildSeriesRightContent(s, ordered, sel) {
   const idx = ordered.findIndex(b => b.id === sel.id);
   const prev = idx > 0 ? ordered[idx - 1] : null;
@@ -213,6 +220,7 @@ function buildSeriesRightContent(s, ordered, sel) {
   `;
   fillSynopses(right);
   right.appendChild(similar(sel));
+  addGlow(right, sel);
 
   const prevBtn = right.querySelector('.nav-btn[data-dir="prev"]');
   const nextBtn = right.querySelector('.nav-btn[data-dir="next"]');
@@ -221,7 +229,7 @@ function buildSeriesRightContent(s, ordered, sel) {
   return right;
 }
 
-function updateDesktopSeriesSelection(s, ordered, sel) {
+function updateDesktopSeriesSelection(s, ordered, sel, slide) {
   const rightExisting = document.querySelector('.series-selected');
   if (!rightExisting) { render(); return; }
   hidePreview();
@@ -233,7 +241,7 @@ function updateDesktopSeriesSelection(s, ordered, sel) {
   });
 
   const newRight = buildSeriesRightContent(s, ordered, sel);
-  newRight.classList.add('series-pane-enter');
+  newRight.classList.add(slide);
   rightExisting.replaceWith(newRight);
 
   setBreadcrumb([
@@ -260,6 +268,8 @@ export function selectSeriesBook(bookId) {
   const { parts } = parseRoute();
   if (parts[0] !== 'series' || !parts[1]) return;
   const slug = parts[1];
+  const books = state.series.find(x => x.slug === slug)?.books || [];
+  const slide = books.indexOf(bookId) < books.indexOf(state.selectedSeriesBookId) ? 'slide-prev' : 'slide-next';
   const isMobile = window.matchMedia('(max-width: 720px)').matches;
 
   if (!isMobile) {
@@ -272,7 +282,7 @@ export function selectSeriesBook(bookId) {
       state.selectedSeriesBookId = bookId;
       history.replaceState(null, '', `#/series/${slug}/${bookId}`);
       state._lastRenderHash = location.hash || '#/';
-      updateDesktopSeriesSelection(s, ordered, sel);
+      updateDesktopSeriesSelection(s, ordered, sel, slide);
       return;
     }
   }
@@ -284,6 +294,8 @@ export function selectSeriesBook(bookId) {
   render();
   if (isMobile) {
     window.scrollTo(0, 0);
+    document.getElementById('app').classList.remove('view-enter');
+    document.querySelector('.m-synopsis-view')?.classList.add(slide);
   } else {
     requestAnimationFrame(() => {
       const nl = document.querySelector('.series-list');
@@ -360,6 +372,7 @@ function renderSeriesDetail(app, slug, specificBookId) {
       `;
       fillSynopses(wrap);
       wrap.appendChild(similar(sel));
+      addGlow(wrap, sel);
 
       const backBtn = wrap.querySelector('#m-back-to-list');
       if (backBtn) backBtn.onclick = () => {
@@ -499,58 +512,35 @@ function renderSeriesDetail(app, slug, specificBookId) {
   ]);
 }
 
-function renderSeriesList(app) {
-  const list = getFilteredSortedSeries();
-  const q = (state.filters.q || '').trim();
+/* Recently added (and its "All …" heading) belongs to page 1 of each list only. */
+function appendRecent(app, kind, page) {
+  const recent = page === 1 && !(state.filters.q || '').trim() ? recentEntries(kind) : [];
+  if (!recent.length) return false;
+  app.insertAdjacentHTML('beforeend', '<div class="section-title">Recently added</div>');
+  app.appendChild(buildRow(recent, 'recent'));
+  return true;
+}
 
-  const featured = state.series.filter(s => s.featured);
-  const recent = q ? [] : recentEntries();
-  if (featured.length && !q) {
-    const h = document.createElement('div');
-    h.className = 'section-title'; h.textContent = 'Featured';
-    app.appendChild(h);
+function renderList(app, list, key, type, label) {
+  const { items, page, totalPages, total } = getPaginated(list, key);
+  const featured = type === 'series' && page === 1 ? state.series.filter(s => s.featured) : [];
+  if (featured.length) {
+    app.insertAdjacentHTML('beforeend', '<div class="section-title">Featured</div>');
     appendItems(app, featured, 'featured', 'series');
   }
-  if (recent.length) {
-    app.insertAdjacentHTML('beforeend', '<div class="section-title">Recently added</div>');
-    app.appendChild(buildRow(recent, 'recent'));
-  }
-  if ((featured.length && !q) || recent.length) {
-    const h2 = document.createElement('div');
-    h2.className = 'section-title'; h2.textContent = 'All series';
-    app.appendChild(h2);
-  }
-
+  const recent = appendRecent(app, type, page);
+  if (featured.length || recent) app.insertAdjacentHTML('beforeend', `<div class="section-title">All ${label}</div>`);
   if (!list.length) {
-    const e = document.createElement('p');
-    e.className = 'empty-state';
-    e.textContent = 'No series match your filters.';
-    app.appendChild(e);
+    app.insertAdjacentHTML('beforeend', `<p class="empty-state">No ${label} match your filters.</p>`);
     return;
   }
-
-  const { items, page, totalPages, total } = getPaginated(list, 'series');
-  appendItems(app, items, 'series', 'series');
-  const pg = renderPagination('series', page, totalPages, total);
+  appendItems(app, items, type, type);
+  const pg = renderPagination(key, page, totalPages, total);
   if (pg) app.appendChild(pg);
 }
 
-function renderStandalones(app) {
-  const list = getFilteredSortedStandalones();
-
-  if (!list.length) {
-    const e = document.createElement('p');
-    e.className = 'empty-state';
-    e.textContent = 'No standalones match your filters.';
-    app.appendChild(e);
-    return;
-  }
-
-  const { items, page, totalPages, total } = getPaginated(list, 'standalones');
-  appendItems(app, items, 'book', 'book');
-  const pg = renderPagination('standalones', page, totalPages, total);
-  if (pg) app.appendChild(pg);
-}
+const renderSeriesList = app => renderList(app, getFilteredSortedSeries(), 'series', 'series', 'series');
+const renderStandalones = app => renderList(app, getFilteredSortedStandalones(), 'standalones', 'book', 'standalones');
 
 function renderStandaloneDetail(app, id) {
   const b = state.books[id];
@@ -582,6 +572,7 @@ function renderStandaloneDetail(app, id) {
   app.appendChild(layout);
   fillSynopses(layout);
   layout.querySelector('.detail-right').appendChild(similar(b));
+  addGlow(layout, b);
 
   setBreadcrumb([
     { label: 'Standalones', href: '#/standalones' },
@@ -1030,6 +1021,7 @@ export function render() {
   const oldRects = isLive ? captureCardRects() : null;
 
   renderView();
+  history.replaceState({ ...history.state, pages: { ...state.pages } }, '');
 
   if (isLive && oldRects && oldRects.size) {
     animateCardFlip(oldRects);
@@ -1076,9 +1068,10 @@ export function renderRoute() {
   const place = (traversed || goingUp || fromBook) ? places.get(to) : null;
   markVisited();
 
+  const saved = (traversed && history.state.pages) || (place && place.pages);
   const run = () => {
     resetPages();
-    if (place) Object.assign(state.pages, place.pages);
+    Object.assign(state.pages, saved);
     window.scrollTo(0, 0);
     render();
     announceRoute();

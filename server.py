@@ -137,13 +137,6 @@ class Handler(SimpleHTTPRequestHandler):
     def log_message(self, *a):
         pass  # quiet
 
-    def handle_error(self, request, client_address):
-        """Silence expected client-disconnect tracebacks."""
-        exc = sys.exc_info()[1]
-        if isinstance(exc, (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError)):
-            return
-        super().handle_error(request, client_address)
-
     def end_headers(self):
         # Dev server: never let the browser cache JS/CSS/JSON, or the auto-reload can
         # come back with stale ES modules. (The SSE response sets its own headers.)

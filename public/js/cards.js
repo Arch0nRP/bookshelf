@@ -30,7 +30,7 @@ export function renderSeriesMosaic(s) {
 export function renderSeriesCard(s, i = 0, keyPrefix = 'series') {
   const card = document.createElement('a');
   const isPink = getSeriesAccent(s) === 'pinkgold';
-  card.className = 'card' + (isPink ? ' pink-accent' : '');
+  card.className = 'card' + (isPink ? ' pink-accent' : '') + (s.tier === 'S' || s.featured ? ' sheen' : '');
   card.dataset.cardKey = `${keyPrefix}:${s.slug}`;
   card.style.animationDelay = `${Math.min(i * 20, 400)}ms`;
 
@@ -52,7 +52,7 @@ export function renderSeriesCard(s, i = 0, keyPrefix = 'series') {
 export function renderBookCard(b, i = 0, keyPrefix = 'book') {
   const c = document.createElement('a');
   const isPink = b.accent === 'pinkgold';
-  c.className = 'card' + (isPink ? ' pink-accent' : '');
+  c.className = 'card' + (isPink ? ' pink-accent' : '') + (b.tier === 'S' ? ' sheen' : '');
   c.dataset.cardKey = `${keyPrefix}:${b.id}`;
   c.style.animationDelay = `${Math.min(i * 20, 400)}ms`;
   c.innerHTML = `

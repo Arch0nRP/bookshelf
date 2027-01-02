@@ -33,7 +33,7 @@ export function ensureMobileSheet() {
         <input id="m-sheet-search" type="search" placeholder="Search title, series, author, tag…" autocomplete="off">
       </div>
       <div class="m-sheet-actions-row">
-        <span id="m-sheet-count" class="m-sheet-count">0 series · 0 books</span>
+        <span id="m-sheet-count" class="m-sheet-count">0 series · 0 standalones</span>
         <div class="m-sheet-btns">
           <button type="button" id="m-sheet-clear" class="m-sheet-btn m-sheet-clear">Clear</button>
           <button type="button" id="m-sheet-done" class="m-sheet-btn m-sheet-done">Done</button>
@@ -372,7 +372,7 @@ export function updateMobileCounts() {
   const el = document.getElementById('m-sheet-count');
   if (!el) return;
   const { seriesList, standaloneList } = getVisibleSearchResults();
-  el.textContent = `${seriesList.length} series · ${standaloneList.length} book${standaloneList.length === 1 ? '' : 's'}`;
+  el.textContent = `${seriesList.length} series · ${standaloneList.length} standalone${standaloneList.length === 1 ? '' : 's'}`;
   updateMobileMoreLabel();
   updateMobileSheetHeight();
 }

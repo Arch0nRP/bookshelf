@@ -78,7 +78,7 @@ Optional hand-edited settings that Calibre can't express. This file lives in the
 | --- | --- |
 | `completed_series` | Series slugs to badge as *Complete* |
 | `series_totals` | `{ "series-slug": 7 }`: the known total, shown as "3 of 7" |
-| `featured` | Series slugs (or `{ "slug": "...", "note": "..." }`) to pin in **Featured** |
+| `featured` | Series slugs to pin in **Featured** |
 | `series_renames` | `{ "Series name in Calibre": "custom-slug" }`: change a series URL |
 | `hidden_series` | Series slugs to leave out of the export entirely |
 | `hidden_books` | Book ids such as `"series-123"` or `"standalones-45"` to leave out |

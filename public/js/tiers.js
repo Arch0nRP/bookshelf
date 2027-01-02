@@ -29,8 +29,8 @@ export function visibleEntries() {
     .sort((a, b) => compareValues(get(a), get(b), dir));
 }
 
-export function recentEntries() {
-  return [...state.series.map(asSeries), ...state.standalones.map(asBook)]
+export function recentEntries(kind) {
+  return (kind === 'series' ? state.series.map(asSeries) : state.standalones.map(asBook))
     .filter(e => e.data.added)
     .sort((a, b) => String(b.data.added).localeCompare(String(a.data.added)))
     .slice(0, ROW_LIMIT);

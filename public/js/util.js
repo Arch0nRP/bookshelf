@@ -32,13 +32,18 @@ export function prefersReducedMotion() {
 
 export function matchesSearch(text, q) {
   if (!q) return true;
-  return String(text).toLowerCase().includes(q.toLowerCase());
+  const fold = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  return fold(text).includes(fold(q));
 }
+
+/* Alphabetical as a person would do it: 2 before 10, É next to E. */
+export const compareText = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }).compare;
 
 export function compareValues(a, b, dir) {
   if (a == null && b == null) return 0;
   if (a == null) return 1;
   if (b == null) return -1;
+  if (typeof a === 'string' && typeof b === 'string') return compareText(a, b) * dir;
   if (a < b) return -1 * dir;
   if (a > b) return 1 * dir;
   return 0;

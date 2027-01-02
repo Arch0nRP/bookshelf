@@ -113,13 +113,14 @@ export function getFilteredSortedSeries() {
       let hitTag = false;
       const tagSet = getSeriesTagSet(s);
       for (const t of tagSet) {
-        if (t.includes(ql)) { hitTag = true; break; }
+        if (matchesSearch(t, ql)) { hitTag = true; break; }
       }
       if (!hitName && !hitAuthor && !hitBook && !hitTag) return false;
     }
     if (fs.author && !s.authors.includes(fs.author)) return false;
     if (fs.type && s.type !== fs.type) return false;
-    if (!yearInRange(s.earliestYear, fs)) return false;
+    if ((fs.yearFrom != null || fs.yearTo != null)
+      && !s.books.some(id => yearInRange(state.books[id]?.year, fs))) return false;
     if (fs.status === 'complete' && !s.complete) return false;
     if (fs.status === 'gaps' && !(s.gaps && s.gaps.length)) return false;
     if (fs.status === 'incomplete' && s.complete) return false;

@@ -60,7 +60,8 @@
 10. **No service worker** currently.
 11. **Grid/list view** is `state.viewMode`, saved in localStorage.
 12. **Pagination**: `PAGE_SIZE` (100, rounded up to a full desktop grid row) per section in `state.pages`; Cover Wall adds 200 covers at a
-    time as you scroll (count kept in `state.pages.wall`); reset on filter or route change.
+    time as you scroll (count kept in `state.pages.wall`); reset on filter or route change. Page numbers are kept in `history.state.pages` (reload, Back/Forward).
+    Recently added and Featured show on page 1 only; each list shows its own kind.
 13. **Mobile history**: list → synopsis pushes an entry; prev/next replaces it.
 14. **Hidden items** are left out of all exported book data, and their thumbnails are deleted (as are the
     thumbnails of removed books). Their slugs/ids
