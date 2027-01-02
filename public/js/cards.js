@@ -2,6 +2,16 @@ import { state, getSeriesAccent, getSeriesBooksForMosaic } from './state.js';
 import { esc, coverImg } from './util.js';
 import { attachPreview } from './preview.js';
 
+function getSeriesBadgeHtml(s) {
+  const gapCount = (s.gaps && s.gaps.length) || 0;
+  if (s.complete) return `<span class="badge complete">Complete</span>`;
+  if (s.totalKnown && s.bookCount < s.totalKnown)
+    return `<span class="badge">${s.bookCount} of ${s.totalKnown}</span>`;
+  if (gapCount)
+    return `<span class="badge">${s.bookCount} · ${gapCount} gap${gapCount > 1 ? 's' : ''}</span>`;
+  return `<span class="badge">${s.bookCount}</span>`;
+}
+
 export function renderSeriesMosaic(s) {
   const books = getSeriesBooksForMosaic(s);
   const isPink = getSeriesAccent(s) === 'pinkgold';
@@ -23,14 +33,7 @@ export function renderSeriesCard(s, i = 0, keyPrefix = 'series') {
   card.dataset.cardKey = `${keyPrefix}:${s.slug}`;
   card.style.animationDelay = `${Math.min(i * 20, 400)}ms`;
 
-  const gapCount = (s.gaps && s.gaps.length) || 0;
-  let badge;
-  if (s.complete) badge = `<span class="badge complete">Complete</span>`;
-  else if (s.totalKnown && s.bookCount < s.totalKnown)
-    badge = `<span class="badge">${s.bookCount} of ${s.totalKnown}</span>`;
-  else if (gapCount)
-    badge = `<span class="badge">${s.bookCount} · ${gapCount} gap${gapCount > 1 ? 's' : ''}</span>`;
-  else badge = `<span class="badge">${s.bookCount}</span>`;
+  const badge = getSeriesBadgeHtml(s);
 
   card.innerHTML = `
     ${renderSeriesMosaic(s)}
@@ -61,4 +64,68 @@ export function renderBookCard(b, i = 0, keyPrefix = 'book') {
   if (b.comment) attachPreview(c, b.comment, b.title, isPink);
   c.onclick = () => { location.hash = `#/standalone/${b.id}`; };
   return c;
+}
+
+/* ============ List-view row renderers ============ */
+
+export function renderSeriesListItem(s, i = 0, keyPrefix = 'series') {
+  const isPink = getSeriesAccent(s) === 'pinkgold';
+  const row = document.createElement('div');
+  row.className = 'catalog-item' + (isPink ? ' pink-accent' : '');
+  row.dataset.cardKey = `${keyPrefix}:${s.slug}`;
+
+  const firstBook = state.books[s.firstBookId]
+    || (s.books || []).map(id => state.books[id]).filter(Boolean)[0]
+    || { title: s.name };
+
+  const metaParts = [esc((s.authors || []).join(', '))];
+  metaParts.push(`${s.bookCount} book${s.bookCount > 1 ? 's' : ''}`);
+  if (s.type) metaParts.push(esc(s.type));
+  if (s.earliestYear) metaParts.push(esc(s.earliestYear));
+
+  row.innerHTML = `
+    ${coverImg(firstBook, 100, 'catalog-thumb')}
+    <div class="catalog-info">
+      <div class="catalog-title">${esc(s.name)}${getSeriesBadgeHtml(s)}</div>
+      <div class="catalog-meta">${metaParts.join(' · ')}</div>
+    </div>
+  `;
+
+  const fb = state.books[s.firstBookId];
+  if (fb && fb.comment) {
+    attachPreview(row, fb.comment, fb.title, isPink);
+  }
+
+  row.onclick = () => { location.hash = `#/series/${s.slug}`; };
+  return row;
+}
+
+export function renderBookListItem(b, i = 0, keyPrefix = 'book') {
+  const isPink = b.accent === 'pinkgold';
+  const row = document.createElement('div');
+  row.className = 'catalog-item' + (isPink ? ' pink-accent' : '');
+  row.dataset.cardKey = `${keyPrefix}:${b.id}`;
+
+  const metaParts = [];
+  if (b.authors && b.authors.length) metaParts.push(esc(b.authors.join(', ')));
+  if (b.year) metaParts.push(esc(b.year));
+  if (b.type) metaParts.push(esc(b.type));
+
+  const tags = (b.tags || [])
+    .slice(0, 4)
+    .map(t => `<span class="tag">${esc(t)}</span>`)
+    .join('');
+
+  row.innerHTML = `
+    ${coverImg(b, 100, 'catalog-thumb')}
+    <div class="catalog-info">
+      <div class="catalog-title">${esc(b.title)}</div>
+      <div class="catalog-meta">${metaParts.join(' · ')}</div>
+      ${tags ? `<div class="catalog-tags">${tags}</div>` : ''}
+    </div>
+  `;
+
+  if (b.comment) attachPreview(row, b.comment, b.title, isPink);
+  row.onclick = () => { location.hash = `#/standalone/${b.id}`; };
+  return row;
 }

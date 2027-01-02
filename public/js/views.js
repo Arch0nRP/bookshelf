@@ -1,4 +1,4 @@
-import { state, getSeriesAccent } from './state.js';
+import { state, getSeriesAccent, PAGE_SIZE, setPage, resetPages } from './state.js';
 import {
   esc, parseRoute, prefersReducedMotion, slugify, coverImg, coverUrl
 } from './util.js';
@@ -6,7 +6,10 @@ import {
   hasActiveFilters, getFilteredSortedSeries, getFilteredSortedStandalones,
   getVisibleSearchResults
 } from './filters.js';
-import { renderSeriesCard, renderBookCard, renderSeriesMosaic } from './cards.js';
+import {
+  renderSeriesCard, renderBookCard, renderSeriesMosaic,
+  renderSeriesListItem, renderBookListItem
+} from './cards.js';
 import { hidePreview } from './preview.js';
 import { wireImageFades } from './image-fade.js';
 import { updateMobileFilterIndicator, updateMobileSheetHeight } from './mobile-sheet.js';
@@ -34,6 +37,102 @@ export function setBreadcrumb(segments) {
       el.appendChild(span);
     }
   });
+}
+
+function getPaginated(items, key) {
+  const total = items.length;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  let page = state.pages[key] || 1;
+  if (page > totalPages) page = totalPages;
+  if (page < 1) page = 1;
+  state.pages[key] = page;
+  const start = (page - 1) * PAGE_SIZE;
+  return {
+    items: items.slice(start, start + PAGE_SIZE),
+    page,
+    totalPages,
+    total,
+  };
+}
+
+function getPageNumbers(current, total) {
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+  const pages = [1];
+  if (current > 3) pages.push('…');
+  const start = Math.max(2, current - 1);
+  const end = Math.min(total - 1, current + 1);
+  for (let i = start; i <= end; i++) pages.push(i);
+  if (current < total - 2) pages.push('…');
+  pages.push(total);
+  return pages;
+}
+
+function renderPagination(key, page, totalPages, total) {
+  if (totalPages <= 1) return null;
+  const nav = document.createElement('nav');
+  nav.className = 'pagination';
+  nav.setAttribute('aria-label', 'Pagination');
+
+  const goTo = (p) => {
+    setPage(key, p);
+    render();
+    window.scrollTo({
+      top: 0,
+      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+    });
+  };
+
+  const mkBtn = (label, targetPage, disabled = false, active = false) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'page-btn' + (active ? ' active' : '');
+    b.textContent = label;
+    if (disabled) b.disabled = true;
+    else b.onclick = () => goTo(targetPage);
+    return b;
+  };
+
+  nav.appendChild(mkBtn('← Prev', page - 1, page === 1));
+
+  getPageNumbers(page, totalPages).forEach(p => {
+    if (p === '…') {
+      const span = document.createElement('span');
+      span.className = 'page-ellipsis';
+      span.textContent = '…';
+      nav.appendChild(span);
+    } else {
+      nav.appendChild(mkBtn(String(p), p, false, p === page));
+    }
+  });
+
+  nav.appendChild(mkBtn('Next →', page + 1, page === totalPages));
+
+  const info = document.createElement('div');
+  info.className = 'page-info';
+  const start = (page - 1) * PAGE_SIZE + 1;
+  const end = Math.min(page * PAGE_SIZE, total);
+  info.textContent = `Showing ${start}–${end} of ${total}`;
+  nav.appendChild(info);
+
+  return nav;
+}
+
+function appendItems(parent, items, keyPrefix, type) {
+  const isList = state.viewMode === 'list';
+  const wrap = document.createElement('div');
+  wrap.className = isList ? 'catalog-list' : 'grid';
+  items.forEach((item, i) => {
+    if (type === 'series') {
+      wrap.appendChild(isList
+        ? renderSeriesListItem(item, i, keyPrefix)
+        : renderSeriesCard(item, i, keyPrefix));
+    } else {
+      wrap.appendChild(isList
+        ? renderBookListItem(item, i, keyPrefix)
+        : renderBookCard(item, i, keyPrefix));
+    }
+  });
+  parent.appendChild(wrap);
 }
 
 function buildSeriesRightContent(s, ordered, sel) {
@@ -323,40 +422,42 @@ function renderSeriesList(app) {
     const h = document.createElement('div');
     h.className = 'section-title'; h.textContent = 'Featured';
     app.appendChild(h);
-    const g = document.createElement('div'); g.className = 'grid';
-    featured.forEach((s, i) => g.appendChild(renderSeriesCard(s, i, 'featured')));
-    app.appendChild(g);
+    appendItems(app, featured, 'featured', 'series');
 
     const h2 = document.createElement('div');
     h2.className = 'section-title'; h2.textContent = 'All series';
     app.appendChild(h2);
   }
 
-  const grid = document.createElement('div'); grid.className = 'grid';
-  list.forEach((s, i) => grid.appendChild(renderSeriesCard(s, i)));
-  app.appendChild(grid);
-
   if (!list.length) {
     const e = document.createElement('p');
     e.className = 'empty-state';
     e.textContent = 'No series match your filters.';
     app.appendChild(e);
+    return;
   }
+
+  const { items, page, totalPages, total } = getPaginated(list, 'series');
+  appendItems(app, items, 'series', 'series');
+  const pg = renderPagination('series', page, totalPages, total);
+  if (pg) app.appendChild(pg);
 }
 
 function renderStandalones(app) {
   const list = getFilteredSortedStandalones();
-  const grid = document.createElement('div');
-  grid.className = 'grid';
-  list.forEach((b, i) => grid.appendChild(renderBookCard(b, i)));
-  app.appendChild(grid);
 
   if (!list.length) {
     const e = document.createElement('p');
     e.className = 'empty-state';
     e.textContent = 'No standalones match your filters.';
     app.appendChild(e);
+    return;
   }
+
+  const { items, page, totalPages, total } = getPaginated(list, 'standalones');
+  appendItems(app, items, 'book', 'book');
+  const pg = renderPagination('standalones', page, totalPages, total);
+  if (pg) app.appendChild(pg);
 }
 
 function renderStandaloneDetail(app, id) {
@@ -412,32 +513,33 @@ function renderAuthorDetail(app, slug) {
   const a = state.authors.find(x => x.slug === slug);
   if (!a) { app.innerHTML = '<p class="empty-state">Author not found.</p>'; return; }
 
-  if (a.series.length) {
+  const seriesObjs = a.series
+    .map(slugS => state.series.find(x => x.slug === slugS))
+    .filter(Boolean);
+
+  if (seriesObjs.length) {
     const st = document.createElement('div');
     st.className = 'section-title'; st.textContent = 'Series';
     app.appendChild(st);
-    const g = document.createElement('div'); g.className = 'grid';
-    a.series.forEach(slugS => {
-      const s = state.series.find(x => x.slug === slugS);
-      if (s) g.appendChild(renderSeriesCard(s));
-    });
-    app.appendChild(g);
+    const { items, page, totalPages, total } = getPaginated(seriesObjs, 'authorSeries');
+    appendItems(app, items, 'authorSeries', 'series');
+    const pg = renderPagination('authorSeries', page, totalPages, total);
+    if (pg) app.appendChild(pg);
   }
 
   const seriesBookIds = new Set();
   state.series.forEach(s => s.books.forEach(id => seriesBookIds.add(id)));
   const sa = a.books.filter(id => !seriesBookIds.has(id));
+  const standaloneObjs = sa.map(id => state.books[id]).filter(Boolean);
 
-  if (sa.length) {
+  if (standaloneObjs.length) {
     const st = document.createElement('div');
     st.className = 'section-title'; st.textContent = 'Standalones';
     app.appendChild(st);
-    const g = document.createElement('div'); g.className = 'grid';
-    sa.forEach((id, i) => {
-      const b = state.books[id];
-      if (b) g.appendChild(renderBookCard(b, i));
-    });
-    app.appendChild(g);
+    const { items, page, totalPages, total } = getPaginated(standaloneObjs, 'authorBooks');
+    appendItems(app, items, 'authorBooks', 'book');
+    const pg = renderPagination('authorBooks', page, totalPages, total);
+    if (pg) app.appendChild(pg);
   }
 
   setBreadcrumb([
@@ -498,9 +600,11 @@ function renderTagDetail(app, tagSlug) {
     st.className = 'section-title';
     st.textContent = `Series containing “${tag.name}”`;
     app.appendChild(st);
-    const g = document.createElement('div'); g.className = 'grid';
-    [...seriesSet.values()].forEach(s => g.appendChild(renderSeriesCard(s)));
-    app.appendChild(g);
+    const seriesArr = [...seriesSet.values()];
+    const { items, page, totalPages, total } = getPaginated(seriesArr, 'tagSeries');
+    appendItems(app, items, 'tagSeries', 'series');
+    const pg = renderPagination('tagSeries', page, totalPages, total);
+    if (pg) app.appendChild(pg);
   }
 
   if (standaloneBooks.length) {
@@ -508,9 +612,10 @@ function renderTagDetail(app, tagSlug) {
     st.className = 'section-title';
     st.textContent = `Standalones tagged “${tag.name}”`;
     app.appendChild(st);
-    const g = document.createElement('div'); g.className = 'grid';
-    standaloneBooks.forEach((b, i) => g.appendChild(renderBookCard(b, i)));
-    app.appendChild(g);
+    const { items, page, totalPages, total } = getPaginated(standaloneBooks, 'tagStandalones');
+    appendItems(app, items, 'tagStandalones', 'book');
+    const pg = renderPagination('tagStandalones', page, totalPages, total);
+    if (pg) app.appendChild(pg);
   }
 
   if (!seriesSet.size && !standaloneBooks.length) {
@@ -643,9 +748,10 @@ function renderWall(app) {
     h.textContent = `Standalones (${standaloneBooks.length})`;
     app.appendChild(h);
 
+    const { items, page, totalPages, total } = getPaginated(standaloneBooks, 'wallStandalones');
     const wall = document.createElement('div');
     wall.className = 'wall';
-    standaloneBooks.forEach(b => {
+    items.forEach(b => {
       const isPink = b.accent === 'pinkgold';
       const wrap = document.createElement('div');
       wrap.className = 'wall-item' + (isPink ? ' accent-pinkgold pink-accent' : (b.accent ? ` accent-${b.accent}` : ''));
@@ -657,6 +763,9 @@ function renderWall(app) {
       wall.appendChild(wrap);
     });
     app.appendChild(wall);
+
+    const pg = renderPagination('wallStandalones', page, totalPages, total);
+    if (pg) app.appendChild(pg);
   }
 
   if (seriesBooks.length) {
@@ -665,9 +774,10 @@ function renderWall(app) {
     h.textContent = `Series (${seriesBooks.length} books)`;
     app.appendChild(h);
 
+    const { items, page, totalPages, total } = getPaginated(seriesBooks, 'wallSeries');
     const wall = document.createElement('div');
     wall.className = 'wall';
-    seriesBooks.forEach(({ book, seriesSlug, seriesPink }) => {
+    items.forEach(({ book, seriesSlug, seriesPink }) => {
       const isPink = seriesPink || book.accent === 'pinkgold';
       const wrap = document.createElement('div');
       wrap.className = 'wall-item' + (isPink ? ' accent-pinkgold pink-accent' : (book.accent ? ` accent-${book.accent}` : ''));
@@ -681,6 +791,9 @@ function renderWall(app) {
       wall.appendChild(wrap);
     });
     app.appendChild(wall);
+
+    const pg = renderPagination('wallSeries', page, totalPages, total);
+    if (pg) app.appendChild(pg);
   }
 
   if (!standaloneBooks.length && !seriesBooks.length) {
@@ -699,10 +812,10 @@ function renderSearchResults(app) {
     h.className = 'section-title';
     h.textContent = `Series (${seriesList.length})`;
     app.appendChild(h);
-    const g = document.createElement('div');
-    g.className = 'grid';
-    seriesList.forEach((s, i) => g.appendChild(renderSeriesCard(s, i)));
-    app.appendChild(g);
+    const { items, page, totalPages, total } = getPaginated(seriesList, 'searchSeries');
+    appendItems(app, items, 'searchSeries', 'series');
+    const pg = renderPagination('searchSeries', page, totalPages, total);
+    if (pg) app.appendChild(pg);
   }
 
   if (standaloneList.length) {
@@ -710,10 +823,10 @@ function renderSearchResults(app) {
     h.className = 'section-title';
     h.textContent = `Standalones (${standaloneList.length})`;
     app.appendChild(h);
-    const g = document.createElement('div');
-    g.className = 'grid';
-    standaloneList.forEach((b, i) => g.appendChild(renderBookCard(b, i)));
-    app.appendChild(g);
+    const { items, page, totalPages, total } = getPaginated(standaloneList, 'searchStandalones');
+    appendItems(app, items, 'searchStandalones', 'book');
+    const pg = renderPagination('searchStandalones', page, totalPages, total);
+    if (pg) app.appendChild(pg);
   }
 
   if (!seriesList.length && !standaloneList.length) {
@@ -874,9 +987,11 @@ export function render() {
 
 export function renderRoute() {
   const run = () => {
+    resetPages();
     window.scrollTo(0, 0);
     render();
   };
+
   const canVT = typeof document.startViewTransition === 'function' && !prefersReducedMotion();
   if (!canVT) { run(); return; }
 

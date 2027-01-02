@@ -1,5 +1,6 @@
 import { state, DEFAULT_FILTERS, getSeriesTagSet } from './state.js';
 import { matchesSearch, compareValues } from './util.js';
+import { state, DEFAULT_FILTERS, getSeriesTagSet, resetPages } from './state.js';
 
 export function setFilters(patch) {
   const f = state.filters;
@@ -13,11 +14,13 @@ export function setFilters(patch) {
       }
     }
   }
+  resetPages();
   syncFilterUI();
 }
 
 export function resetFilters() {
   state.filters = { ...DEFAULT_FILTERS, includeTags: [], excludeTags: [] };
+  resetPages();
   syncFilterUI();
 }
 

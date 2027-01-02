@@ -1,5 +1,7 @@
 import { BASE_URL, slugify } from './util.js';
 
+export const PAGE_SIZE = 100;
+
 export const DEFAULT_FILTERS = {
   q: '',
   author: '',
@@ -24,6 +26,8 @@ export const state = {
   tagSlugs: {},
   bookToSeriesSlug: {},
   overrides: null,
+  viewMode: localStorage.getItem('viewMode') === 'list' ? 'list' : 'grid',
+  pages: {},
   theme: document.documentElement.getAttribute('data-theme') || 'light',
   selectedSeriesBookId: null,
   _lastTab: null,
@@ -129,4 +133,30 @@ export function toggleTheme() {
   document.documentElement.setAttribute('data-theme', state.theme);
   localStorage.setItem('theme', state.theme);
   updateThemeToggle();
+}
+
+export function resetPages() {
+  if (!state.pages) { state.pages = {}; return; }
+  for (const k of Object.keys(state.pages)) state.pages[k] = 1;
+}
+
+export function setPage(key, page) {
+  if (!state.pages) state.pages = {};
+  state.pages[key] = page;
+}
+
+export function toggleViewMode() {
+  state.viewMode = state.viewMode === 'list' ? 'grid' : 'list';
+  localStorage.setItem('viewMode', state.viewMode);
+  updateViewToggle();
+}
+
+export function updateViewToggle() {
+  const btn = document.getElementById('view-toggle');
+  if (!btn) return;
+  const isList = state.viewMode === 'list';
+  btn.textContent = isList ? '▦' : '☰';
+  const label = isList ? 'Switch to grid view' : 'Switch to list view';
+  btn.title = label;
+  btn.setAttribute('aria-label', label);
 }

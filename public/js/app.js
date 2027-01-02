@@ -1,6 +1,7 @@
 import { debounce, parseRoute } from './util.js';
 import {
-  state, loadLibraryData, populateFilters, updateThemeToggle, toggleTheme
+  state, loadLibraryData, populateFilters, updateThemeToggle, toggleTheme,
+  toggleViewMode, updateViewToggle
 } from './state.js';
 import { setFilters } from './filters.js';
 import { render, renderRoute, selectSeriesBook } from './views.js';
@@ -74,6 +75,14 @@ function initBreakpointWatcher() {
 function bindEvents() {
   const themeBtn = document.getElementById('theme-toggle');
   if (themeBtn) themeBtn.onclick = toggleTheme;
+
+  const viewBtn = document.getElementById('view-toggle');
+  if (viewBtn) {
+    viewBtn.onclick = () => {
+      toggleViewMode();
+      render();
+    };
+  }
 
   const mSearchBtn = document.getElementById('mobile-search-btn');
   if (mSearchBtn) {
@@ -219,6 +228,7 @@ async function boot() {
   await loadLibraryData();
   populateFilters();
   updateThemeToggle();
+  updateViewToggle();
   updateMobileFilterIndicator();
   render();
 }
