@@ -1,0 +1,144 @@
+
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <style>
+    svg {
+      --ink: #29231e;
+      --book: #29231e;
+      --paper: #f2e5cc;
+      --trim: #b18a55;
+      --cut: #29231e;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      svg {
+        --ink: #e9d9bd;
+        --book: #29231e;
+        --paper: #e9d9bd;
+        --trim: #c6a46c;
+        --cut: #29231e;
+      }
+    }
+
+    .outline {
+      fill: none;
+      stroke: var(--ink);
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .book {
+      fill: var(--book);
+      stroke: var(--ink);
+      stroke-width: 0.8;
+      stroke-linejoin: round;
+    }
+
+    .paper {
+      fill: var(--paper);
+      stroke: var(--ink);
+      stroke-width: 1.5;
+      stroke-linejoin: round;
+    }
+
+    .trim {
+      fill: var(--trim);
+    }
+
+    .star {
+      fill: var(--paper);
+      stroke: var(--ink);
+      stroke-width: 1;
+      stroke-linejoin: round;
+    }
+
+    .page-line {
+      fill: none;
+      stroke: var(--cut);
+      stroke-width: 0.8;
+      stroke-linecap: round;
+    }
+  </style>
+
+  <!-- Circular frame -->
+  <path class="outline"
+    d="M 28 10
+       A 23 23 0 1 0 36 10" />
+
+  <!-- Top star -->
+  <path class="star"
+    d="M32 5
+       C33 10 34 11 39 12
+       C34 13 33 14 32 19
+       C31 14 30 13 25 12
+       C30 11 31 10 32 5Z"/>
+
+  <!-- Left book -->
+  <rect class="book" x="17" y="22" width="9" height="20" rx="1.2"/>
+  <path class="trim" d="M17 23.5 H26 V25 H17Z"/>
+  <path class="trim" d="M17 30 H26 V31.3 H17Z"/>
+  <path class="trim" d="M17 39 H26 V40.3 H17Z"/>
+
+  <!-- Left book star -->
+  <path d="M21.5 32
+    C22.2 34 22.7 34.5 24.5 35
+    C22.7 35.5 22.2 36 21.5 38
+    C20.8 36 20.3 35.5 18.5 35
+    C20.3 34.5 20.8 34 21.5 32Z"
+    fill="var(--paper)"/>
+
+  <!-- Central book -->
+  <rect class="book" x="26.5" y="17" width="11" height="25" rx="1.2"/>
+  <path class="trim" d="M26.5 18.5 H37.5 V20 H26.5Z"/>
+  <path class="trim" d="M26.5 21.5 H37.5 V22.7 H26.5Z"/>
+
+  <!-- Right books -->
+  <g transform="rotate(-13 42 34)">
+    <rect class="book" x="39" y="24" width="8" height="18" rx="1"/>
+    <path class="trim" d="M39 25 H47 V26.5 H39Z"/>
+    <rect x="41" y="29" width="4" height="8"
+      fill="none" stroke="var(--trim)" stroke-width="1.1"/>
+  </g>
+
+  <g transform="rotate(-13 46 34)">
+    <rect class="book" x="46" y="27" width="3.5" height="15" rx="0.8"/>
+  </g>
+
+  <!-- Open book: left page -->
+  <path class="paper"
+    d="M32 48
+       C26 42 19 40 13 40
+       L7 47
+       C16 46 24 47 32 50Z"/>
+
+  <!-- Open book: right page -->
+  <path class="paper"
+    d="M32 48
+       C38 42 45 40 51 40
+       L57 47
+       C48 46 40 47 32 50Z"/>
+
+  <!-- Page details -->
+  <path class="page-line"
+    d="M28 44 C23 41.5 19 41 14 42"/>
+  <path class="page-line"
+    d="M28 46.5 C23 44.5 18 44 12 45"/>
+
+  <path class="page-line"
+    d="M36 44 C41 41.5 45 41 50 42"/>
+  <path class="page-line"
+    d="M36 46.5 C41 44.5 46 44 52 45"/>
+
+  <!-- Book spine -->
+  <path class="outline" d="M32 47.5 V50"/>
+
+  <!-- Bottom ornament -->
+  <path class="outline" d="M18 54 H27 M37 54 H46"/>
+
+  <path class="star"
+    d="M32 51
+       C33 54 34 55 37 56
+       C34 57 33 58 32 61
+       C31 58 30 57 27 56
+       C30 55 31 54 32 51Z"/>
+</svg>
