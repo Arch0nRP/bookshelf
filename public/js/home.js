@@ -9,16 +9,49 @@ const pick = a => a[Math.floor(Math.random() * a.length)];
 const bits = (n, cls) => Array.from({ length: n }, () =>
   `<i class="${cls}" style="left:${(Math.random() * 100).toFixed(1)}%;--t:${(Math.random() * 60).toFixed(0)}%;--d:-${(Math.random() * 9).toFixed(1)}s"></i>`).join('');
 
-const CAT = `<svg viewBox="0 0 120 70" aria-hidden="true"><path class="tail" d="M92 58q26 4 20-18" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><g class="body"><ellipse cx="66" cy="50" rx="36" ry="18"/><circle cx="34" cy="44" r="17"/><path d="M19 38l2-20 14 11zM35 28l13-10 2 21z"/></g><g class="shut"><path d="M25 45q4 3 8 0M38 45q4 3 8 0"/></g><g class="open"><circle cx="29" cy="44" r="3"/><circle cx="42" cy="44" r="3"/></g></svg>`;
+const CAT = `<svg viewBox="0 0 160 100" aria-hidden="true">
+<path class="tail" d="M128 84C158 86 156 44 140 50" fill="none" stroke="currentColor" stroke-width="11" stroke-linecap="round"/>
+<g class="body"><path d="M40 94C36 56 66 42 94 46S138 70 134 94Z"/><path class="stripe" d="M84 48q7 10 2 20M100 50q8 9 5 20M115 59q7 7 5 17"/></g>
+<g class="head"><path class="ear" d="M27 52L25 22L48 40Z"/><path class="ear r" d="M56 40L78 24L76 54Z"/><circle cx="52" cy="62" r="27"/>
+<path class="inner" d="M30 44l-1-15 12 10zM63 39l11-8-1 16z"/><ellipse class="muzzle" cx="52" cy="73" rx="13" ry="9"/><path class="nose" d="M48 68h8l-4 5z"/>
+<path class="line" d="M52 73q-3 6-8 3M52 73q3 6 8 3M36 70l-22-3M36 75l-20 5M68 70l22-3M68 75l20 5"/>
+<path class="line shut" d="M35 60q6 5 12 0M57 60q6 5 12 0"/>
+<g class="open"><ellipse class="eye" cx="41" cy="60" rx="6.5" ry="7"/><ellipse class="eye" cx="63" cy="60" rx="6.5" ry="7"/><g class="pupils"><ellipse cx="41" cy="60" rx="2.2" ry="5.5"/><ellipse cx="63" cy="60" rx="2.2" ry="5.5"/></g></g></g>
+<ellipse cx="45" cy="94" rx="13" ry="6"/><ellipse cx="75" cy="94" rx="13" ry="6"/>
+<g class="zzz"><text x="80" y="36">z</text><text x="92" y="24">z</text><text x="106" y="12">Z</text></g></svg>`;
 
 function banner() {
   const books = Object.values(state.books).filter(b => b.added)
-    .sort((a, b) => String(b.added).localeCompare(String(a.added))).slice(0, 20);
-  const set = copy => books.map(b => {
+    .sort((a, b) => String(b.added).localeCompare(String(a.added))).slice(0, 15);
+  if (!books.length) return '';
+  const copies = Math.max(2, Math.ceil(20 / books.length)); // enough to overflow wide screens
+  const set = i => books.map(b => {
     const s = state.bookToSeriesSlug[b.id];
-    return `<a href="${s ? `#/series/${s}/${b.id}` : `#/standalone/${b.id}`}" title="${esc(b.title)}" aria-label="${esc(b.title)}" ${copy ? 'class="copy" aria-hidden="true" tabindex="-1"' : ''}>${coverImg(b, 300, '')}</a>`;
+    return `<a href="${s ? `#/series/${s}/${b.id}` : `#/standalone/${b.id}`}" title="${esc(b.title)}" aria-label="${esc(b.title)}" ${i ? 'aria-hidden="true" tabindex="-1"' : ''}>${coverImg(b, 300, '', false)}</a>`;
   }).join('');
-  return books.length ? `<h2 class="section-title">Recently added</h2><div class="marquee"><div class="track">${set(false)}${set(true)}</div></div>` : '';
+  return `<h2 class="section-title">Recently added</h2><div class="marquee" data-count="${books.length}">${Array.from({ length: copies }, (_, i) => set(i)).join('')}</div>`;
+}
+
+/* Drifts left and wraps after one full set, so the loop has no visible seam. */
+function scrollStrip(strip, home) {
+  if (!strip) return;
+  let pos = 0, last = performance.now(), held = false;
+  const hold = v => () => { held = v; };
+  strip.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') held = true; });
+  ['pointerleave', 'pointerup', 'pointercancel', 'focusout'].forEach(n => strip.addEventListener(n, hold(false)));
+  ['pointerdown', 'focusin'].forEach(n => strip.addEventListener(n, hold(true)));
+  const tick = now => {
+    if (!strip.isConnected) return;
+    const dt = Math.min(now - last, 100); last = now;
+    const first = strip.children[0], next = strip.children[+strip.dataset.count];
+    const loop = next.offsetLeft - first.offsetLeft;
+    if (Math.abs(strip.scrollLeft - pos) > 2) pos = strip.scrollLeft; // the visitor swiped
+    if (!held && home.classList.contains('live')) pos += dt * 0.035; // 35px a second
+    if (loop > 0 && pos >= loop) pos -= loop;
+    strip.scrollLeft = pos;
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
 }
 
 export function renderHome(app) {
@@ -47,12 +80,35 @@ export function renderHome(app) {
   </section>`;
   app.appendChild(el);
 
+  // Follows the device's reduced-motion setting until the visitor chooses
+  let live = (localStorage.getItem('homeMotion') ?? (prefersReducedMotion() ? 'off' : 'on')) === 'on';
+  const toggle = document.createElement('button');
+  toggle.className = 'page-btn motion-toggle';
+  const apply = () => {
+    el.classList.toggle('live', live);
+    toggle.textContent = live ? 'Pause animations' : 'Play animations';
+  };
+  toggle.onclick = () => { live = !live; localStorage.setItem('homeMotion', live ? 'on' : 'off'); apply(); };
+  el.prepend(toggle);
+  apply();
+  scrollStrip(el.querySelector('.marquee'), el);
+
   const cat = el.querySelector('.cat');
+  const say = cat.querySelector('span');
+  let pets = 0;
   cat.onclick = () => {
+    const awake = cat.classList.contains('awake');
+    pets = awake ? pets + 1 : 0;
     cat.classList.add('awake');
-    cat.querySelector('span').textContent = pick(['Mrrp.', 'Do you mind?', 'Feed me, then we talk.']);
+    say.textContent = !awake ? pick(['Mrrp?', 'Do you mind?', 'Is it dinner?']) : pets > 1 ? 'Purrrr ♥' : 'Hmm. Continue.';
+    cat.classList.toggle('happy', pets > 1);
     clearTimeout(cat.timer);
-    cat.timer = setTimeout(() => { cat.classList.remove('awake'); cat.querySelector('span').textContent = ''; }, 2500);
+    cat.timer = setTimeout(() => { cat.classList.remove('awake', 'happy'); say.textContent = ''; }, 4000);
+  };
+  el.onpointermove = e => { // awake eyes follow the pointer
+    const r = cat.getBoundingClientRect();
+    const clamp = v => Math.max(-1, Math.min(1, v / 200));
+    cat.querySelector('.pupils').style.transform = `translate(${clamp(e.clientX - r.x - r.width / 3) * 3}px, ${clamp(e.clientY - r.y - r.height / 2) * 2}px)`;
   };
   const cookie = el.querySelector('.cookie');
   cookie.onclick = () => {
@@ -61,7 +117,7 @@ export function renderHome(app) {
   };
   el.querySelector('.candle').onclick = () => document.getElementById('theme-toggle').click();
 
-  if (prefersReducedMotion()) return;
+  if (!live) return;
   const start = performance.now();
   const step = now => {
     const p = Math.max(0, Math.min(1, (now - start) / 1200));
