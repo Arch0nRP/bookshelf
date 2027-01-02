@@ -3,7 +3,7 @@
 ## Files (public/)
 - `index.html` — single page; classic `config.js` then `<script type="module" src="js/app.js">`.
 - `style.css` — one consolidated stylesheet. Sections: themes, base, header/toolbar/tabs,
-  main/grid/cards/cover-stack, preview, details, series detail, hall/tags/authors/stats/wall,
+  main/grid/cards/cover-stack, preview, details, series detail, tier list/tags/authors/stats/wall,
   status/to-top/accents, animations + view transitions, mobile (<=720px), pink accent, small phones,
   touch, reduced motion.
 - `config.js` — only `window.LIBRARY_CONFIG.baseUrl` (R2 URL later; empty = same origin).
@@ -13,7 +13,10 @@
   `getSeriesTagSet`, `getSeriesBooksForMosaic`, `getSeriesAccent`, theme toggle.
 - `js/filters.js` — **single filter source of truth** `state.filters`; `setFilters`,
   `resetFilters`, `syncFilterUI` (desktop DOM), query/sort functions, `getVisibleSearchResults`.
-- `js/preview.js` — hover tooltip (show/hide/attachPreview).
+- `js/preview.js` — hover tooltip (hide/attachPreview).
+- `js/synopsis.js` — loads `data/synopsis/<bookId>.json` on demand (books.json has only `hasComment`).
+- `js/tiers.js` — tier list, shelf rows (also Recently added). Routes `#/tiers`, `#/tiers/<s..e|unranked>`.
+- `js/surprise.js` — random pick menu.
 - `js/cards.js` — renderSeriesMosaic, grid cards (renderSeriesCard, renderBookCard) and list rows
   (renderSeriesListItem, renderBookListItem).
 - `js/image-fade.js` — cover fade-in observer.
@@ -37,11 +40,12 @@
    `setFilters()` merges + syncs desktop UI; `syncMobileSheetFromState()` syncs mobile when needed.
    Desktop year select is an exact-year shortcut: sets `yearFrom = yearTo = value`.
 5. **Any active filter/search** shows unified results (Series + Standalones) on every tab
-   except reading detail pages (`#/series/:slug/:bookId`, `#/standalone/:id`).
+   except reading detail pages (`#/series/:slug/:bookId`, `#/standalone/:id`) and the tier list,
+   which filters within its tiers.
 6. **Pink accent** = any book in a series has `accent === 'pinkgold'` (series-level), or the
-   standalone book itself. Propagates to card, preview, detail panes, synopsis, wall, hall of fame
+   standalone book itself. Propagates to card, preview, detail panes, synopsis, wall, tier list
    via `.pink-accent` class (which overrides theme CSS vars locally).
-7. **Comments (`book.comment`) are trusted raw HTML** (Calibre). All other text is escaped via `esc()`.
+7. **Synopses (Calibre comments) are trusted raw HTML** (Calibre). All other text is escaped via `esc()`.
 8. **Mobile search**: single 🔍 button opens floating sheet; simple search by default; "More options"
    expands filters; Clear resets `state.filters`; Done closes. Header hides while sheet open.
 9. **Hidden books/series** (overrides) are not truly private — treated as unlisted.
@@ -50,6 +54,9 @@
 12. **Pagination**: `PAGE_SIZE` (100) per section in `state.pages`; reset on filter or route change.
 13. **Mobile history**: list → synopsis pushes an entry; prev/next replaces it.
 14. **Hidden items** are left out of all exported book data, and their thumbnails are deleted.
+15. **Tiers** come from Calibre tags `tier.S`…`tier.E`; a series takes the highest tier on any of its books.
+    `status.toread` feeds Surprise me. Neither shows as a tag.
+16. **Keeping your place**: `renderRoute` restores pages and scroll on Back and when returning from a book.
 
 ## Local dev
 - `python server.py` → http://localhost:8000 (watches Calibre metadata.db + overrides/config/export.py,
@@ -62,7 +69,7 @@
 
 ## Testing checklist after changes
 Desktop: series grid, featured, series detail (click books + arrows), standalone detail,
-authors, tags, tag detail, hall, wall, light/dark, pink series, hover preview, search/sort/filters,
+authors, tags, tag detail, tier list, wall, light/dark, pink series, hover preview, search/sort/filters,
 `/` shortcut, route transitions.
 Mobile (<=720px): 2-col grid, tabs scroll, series list → synopsis → back, prev/next, search sheet
 simple + advanced, tag/author detail keeps tabs/icons, header auto-hide, resize across 720px.

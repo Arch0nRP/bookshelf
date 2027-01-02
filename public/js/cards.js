@@ -43,10 +43,7 @@ export function renderSeriesCard(s, i = 0, keyPrefix = 'series') {
     <div class="card-meta">${badge}</div>
   `;
 
-  const firstBook = state.books[s.firstBookId];
-  if (firstBook && firstBook.comment) {
-    attachPreview(card, firstBook.comment, firstBook.title, isPink);
-  }
+  attachPreview(card, state.books[s.firstBookId], isPink);
 
   card.onclick = () => { location.hash = `#/series/${s.slug}`; };
   return card;
@@ -63,7 +60,7 @@ export function renderBookCard(b, i = 0, keyPrefix = 'book') {
     <div class="title">${esc(b.title)}</div>
     <div class="sub">${esc((b.authors || []).join(', '))}</div>
   `;
-  if (b.comment) attachPreview(c, b.comment, b.title, isPink);
+  attachPreview(c, b, isPink);
   c.onclick = () => { location.hash = `#/standalone/${b.id}`; };
   return c;
 }
@@ -93,10 +90,7 @@ export function renderSeriesListItem(s, i = 0, keyPrefix = 'series') {
     </div>
   `;
 
-  const fb = state.books[s.firstBookId];
-  if (fb && fb.comment) {
-    attachPreview(row, fb.comment, fb.title, isPink);
-  }
+  attachPreview(row, state.books[s.firstBookId], isPink);
 
   row.onclick = () => { location.hash = `#/series/${s.slug}`; };
   return row;
@@ -127,7 +121,7 @@ export function renderBookListItem(b, i = 0, keyPrefix = 'book') {
     </div>
   `;
 
-  if (b.comment) attachPreview(row, b.comment, b.title, isPink);
+  attachPreview(row, b, isPink);
   row.onclick = () => { location.hash = `#/standalone/${b.id}`; };
   return row;
 }

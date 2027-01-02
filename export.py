@@ -38,6 +38,24 @@ def split_accent_tags(tags):
             display.append(t)
     return display, accent
 
+TIERS = "SABCDE"
+TIER_TAG = re.compile(r"^tier\s*[.:_-]\s*([sabcde])$", re.I)
+TOREAD_TAG = re.compile(r"^status\s*[.:_-]\s*to[ _-]?read$", re.I)
+
+def split_rank_tags(tags):
+    """Pull tier.S ... tier.E and status.toread out of the display tags.
+    Returns (other_tags, best_tier_or_None, toread)."""
+    rest, tiers, toread = [], [], False
+    for t in tags:
+        m = TIER_TAG.match(t.strip())
+        if m:
+            tiers.append(m.group(1).upper())
+        elif TOREAD_TAG.match(t.strip()):
+            toread = True
+        else:
+            rest.append(t)
+    return rest, min(tiers, key=TIERS.index) if tiers else None, toread
+
 def open_readonly(db: Path):
     """Open metadata.db read-only, retrying on lock."""
     for _ in range(5):
@@ -69,11 +87,14 @@ def read_library(library: Path):
     conn = open_readonly(library / "metadata.db")
 
     books = {}
-    for r in conn.execute("SELECT id, title, series_index, pubdate, path, has_cover FROM books"):
+    has_added = any(c[1] == "timestamp" for c in conn.execute("PRAGMA table_info(books)"))
+    added_col = "timestamp" if has_added else "NULL"  # Calibre's "date added"
+    for r in conn.execute(f"SELECT id, title, series_index, pubdate, path, has_cover, {added_col} AS added FROM books"):
         books[r["id"]] = {
             "id": r["id"], "title": r["title"],
             "series_index": r["series_index"], "pubdate": r["pubdate"],
             "path": r["path"], "has_cover": bool(r["has_cover"]),
+            "added": r["added"],
         }
 
     authors_by_book = defaultdict(list)
@@ -121,6 +142,7 @@ def read_library(library: Path):
             "pubdate": b["pubdate"],
             "path": b["path"],
             "has_cover": b["has_cover"],
+            "added": b["added"],
         })
     return out
 
@@ -166,7 +188,8 @@ def process_library(name: str, lib_path: Path):
         key = f"{name}-{b['raw_id']}"
         cover = make_covers(lib_path, b["raw_id"], b["path"], b["has_cover"], key)
 
-        display_tags, accent = split_accent_tags(b["tags"])
+        tags, tier, toread = split_rank_tags(b["tags"])
+        display_tags, accent = split_accent_tags(tags)
 
         typ = None
         for t in display_tags:
@@ -187,6 +210,7 @@ def process_library(name: str, lib_path: Path):
             "series": b["series"], "series_index": b["series_index"],
             "tags": display_tags, "accent": accent, "type": typ,
             "comment": b["comment"], "year": year, "cover": cover,
+            "tier": tier, "toread": toread, "added": b["added"],
         })
 
         if i % step == 0 or i == total:
@@ -223,7 +247,14 @@ def build_series(books):
         types = [b["type"] for b in sbooks if b["type"]]
         series_type = max(set(types), key=types.count) if types else None
 
+        # one tier for the whole series: any book can carry the tag, highest wins
+        tiers = {b["tier"] for b in sbooks if b["tier"]}
+        if len(tiers) > 1:
+            log(f"  warning: '{name}' has tiers {', '.join(sorted(tiers, key=TIERS.index))}; using the highest")
+
         out.append({
+            "tier": min(tiers, key=TIERS.index) if tiers else None,
+            "added": max((b["added"] for b in sbooks if b["added"]), default=None),
             "slug": slug,
             "name": name,
             "authors": sorted({a for b in sbooks for a in b["authors"]}),
@@ -286,6 +317,26 @@ def build_stats(series_list, standalones, all_books):
         "generatedAt": datetime.now().isoformat(),
     }
 
+def write_synopses(books):
+    """One small file per book, fetched only when it is shown.
+    Removes files for books that are gone or hidden."""
+    folder = OUT_DATA / "synopsis"
+    folder.mkdir(exist_ok=True)
+    wanted = set()
+    for b in books:
+        text = (b.pop("comment", "") or "").strip()
+        b["hasComment"] = bool(text)
+        if not text:
+            continue
+        path = folder / f"{b['id']}.json"
+        wanted.add(path.name)
+        new = json.dumps({"html": text}, ensure_ascii=False, separators=(",", ":"))
+        if not path.exists() or path.read_text(encoding="utf-8") != new:
+            write_json(path, {"html": text})
+    for old in folder.glob("*.json"):
+        if old.name not in wanted:
+            old.unlink()
+
 def main():
     start = time.time()
     log("Export starting")
@@ -321,6 +372,8 @@ def main():
     stats = build_stats(series_list, all_standalones, all_books)
 
     log("Stage 5/5: writing JSON files")
+    # all_standalones holds the same dicts, so this strips their text too
+    write_synopses(all_books)
     books_dict = {b["id"]: b for b in all_books}
 
     write_json(OUT_DATA / "series.json", series_list)

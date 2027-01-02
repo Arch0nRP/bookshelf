@@ -11,6 +11,7 @@ import {
   setMobileAdvanced, updateMobileFilterIndicator, updateMobileSheetHeight
 } from './mobile-sheet.js';
 import { initMotion } from './motion.js';
+import { initSurprise } from './surprise.js';
 import { initImageFadeObserver } from './image-fade.js';
 
 /* ============ Status toast + SSE (local dev) ============ */
@@ -240,6 +241,8 @@ async function boot() {
   updateThemeToggle();
   updateViewToggle();
   updateMobileFilterIndicator();
+  if (location.hash.startsWith('#/hall')) history.replaceState(null, '', '#/tiers'); // old links
+  history.replaceState({ ...history.state, seen: true }, '');
   render();
 }
 
@@ -247,6 +250,8 @@ setMobileRenderCallback(render);
 bindEvents();
 initBreakpointWatcher();
 initMotion();
+initSurprise();
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 initImageFadeObserver();
 boot().catch(err => {
   console.error('Boot failed:', err);

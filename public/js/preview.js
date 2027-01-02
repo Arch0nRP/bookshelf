@@ -1,15 +1,18 @@
 import { esc, stripHtml } from './util.js';
+import { loadSynopsis } from './synopsis.js';
 
 let previewTimer = null;
 let previewEl = null;
+let hoverId = 0;
 
 export function hidePreview() {
+  hoverId++;
   if (previewTimer) { clearTimeout(previewTimer); previewTimer = null; }
   if (previewEl) { previewEl.remove(); previewEl = null; }
 }
 
-export function showPreview(html, title, anchorRect, isPink = false) {
-  hidePreview();
+function showPreviewKeepingHover(html, title, anchorRect, isPink = false) {
+  if (previewEl) previewEl.remove();
   previewEl = document.createElement('div');
   previewEl.className = 'card-preview' + (isPink ? ' pink-accent' : '');
   previewEl.innerHTML = `<div class="preview-title">${title}</div><div class="preview-body">${esc(html)}</div>`;
@@ -31,16 +34,19 @@ export function showPreview(html, title, anchorRect, isPink = false) {
   previewEl.style.left = left + 'px';
 }
 
-export function attachPreview(card, html, title, isPink = false) {
-  const text = stripHtml(html);
-  if (!text) return;
-  const truncated = text.length > 380 ? text.slice(0, 380) + '…' : text;
-  const titleSafe = esc(title || '');
+export function attachPreview(card, book, isPink = false) {
+  if (!book || !book.hasComment) return;
   card.addEventListener('mouseenter', () => {
-    previewTimer = setTimeout(
-      () => showPreview(truncated, titleSafe, card.getBoundingClientRect(), isPink),
-      280
-    );
+    if (window.matchMedia('(hover: none)').matches) return;
+    hidePreview();
+    previewTimer = setTimeout(async () => {
+      const mine = hoverId;
+      const html = await loadSynopsis(book.id).catch(() => '');
+      const text = stripHtml(html);
+      if (!text || mine !== hoverId || !card.isConnected) return;
+      const short = text.length > 380 ? text.slice(0, 380) + '…' : text;
+      showPreviewKeepingHover(short, esc(book.title || ''), card.getBoundingClientRect(), isPink);
+    }, 280);
   });
   card.addEventListener('mouseleave', hidePreview);
 }

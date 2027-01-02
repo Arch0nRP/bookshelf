@@ -46,7 +46,7 @@ export function compareValues(a, b, dir) {
 
 export function stripHtml(html) {
   const t = document.createElement('div');
-  t.innerHTML = html || '';
+  t.innerHTML = (html || '').replace(/<\/(p|div|li)>|<br\s*\/?>/gi, '$& ');
   return (t.textContent || '').trim();
 }
 

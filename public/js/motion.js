@@ -38,7 +38,7 @@ export function initCoverTilt() {
   };
 
   document.addEventListener('mousemove', (e) => {
-    const target = e.target && e.target.closest ? e.target.closest('.card, .hall-item') : null;
+    const target = e.target && e.target.closest ? e.target.closest('.card') : null;
     const stack = target && target.querySelector('.cover-stack');
     if (!stack || target.classList.contains('flip-moving')) {
       reset();

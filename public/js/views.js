@@ -11,6 +11,10 @@ import {
   renderSeriesListItem, renderBookListItem
 } from './cards.js';
 import { hidePreview } from './preview.js';
+import { fillSynopses } from './synopsis.js';
+import {
+  TIERS, visibleEntries, recentEntries, buildRow, buildAll, renderTierList
+} from './tiers.js';
 import { wireImageFades } from './image-fade.js';
 import { updateMobileFilterIndicator, updateMobileSheetHeight } from './mobile-sheet.js';
 
@@ -148,9 +152,6 @@ function buildSeriesRightContent(s, ordered, sel) {
   if (sel.year) metaParts.push(sel.year);
   if (sel.type) metaParts.push(sel.type);
   const tags = (sel.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join('');
-  const commentHtml = sel.comment && sel.comment.trim()
-    ? sel.comment
-    : '<p style="color:var(--muted);font-style:italic;margin:0">No synopsis available.</p>';
 
   right.innerHTML = `
     <div class="series-selected-header">
@@ -174,8 +175,9 @@ function buildSeriesRightContent(s, ordered, sel) {
       </button>
     </div>
     <h3 class="section">Synopsis</h3>
-    <div class="synopsis-content">${commentHtml}</div>
+    <div class="synopsis-content" data-synopsis="${sel.hasComment ? sel.id : ''}"></div>
   `;
+  fillSynopses(right);
 
   const prevBtn = right.querySelector('.nav-btn[data-dir="prev"]');
   const nextBtn = right.querySelector('.nav-btn[data-dir="next"]');
@@ -289,9 +291,6 @@ function renderSeriesDetail(app, slug, specificBookId) {
       if (sel.year) metaParts.push(sel.year);
       if (sel.type) metaParts.push(sel.type);
       const tags = (sel.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join('');
-      const commentHtml = sel.comment && sel.comment.trim()
-        ? sel.comment
-        : '<p style="color:var(--muted);font-style:italic;margin:0">No synopsis available.</p>';
 
       wrap.innerHTML = `
         <button class="m-back-btn" id="m-back-to-list">← ${esc(s.name)}</button>
@@ -312,8 +311,9 @@ function renderSeriesDetail(app, slug, specificBookId) {
           <button class="nav-btn" data-dir="next" ${next ? '' : 'disabled'}>${next ? 'Next →' : 'End →'}</button>
         </div>
         <div class="m-syn-label">Synopsis</div>
-        <div class="synopsis-content m-synopsis">${commentHtml}</div>
+        <div class="synopsis-content m-synopsis" data-synopsis="${sel.hasComment ? sel.id : ''}"></div>
       `;
+      fillSynopses(wrap);
 
       const backBtn = wrap.querySelector('#m-back-to-list');
       if (backBtn) backBtn.onclick = () => {
@@ -361,6 +361,7 @@ function renderSeriesDetail(app, slug, specificBookId) {
         </div>
       `;
       item.onclick = () => {
+        rememberPlace(state._lastRenderHash);
         history.pushState({ fromList: true }, '', `#/series/${slug}/${b.id}`);
         render();
         window.scrollTo(0, 0);
@@ -420,12 +421,18 @@ function renderSeriesList(app) {
   const q = (state.filters.q || '').trim();
 
   const featured = state.series.filter(s => s.featured);
+  const recent = q ? [] : recentEntries();
   if (featured.length && !q) {
     const h = document.createElement('div');
     h.className = 'section-title'; h.textContent = 'Featured';
     app.appendChild(h);
     appendItems(app, featured, 'featured', 'series');
-
+  }
+  if (recent.length) {
+    app.insertAdjacentHTML('beforeend', '<div class="section-title">Recently added</div>');
+    app.appendChild(buildRow(recent, 'recent'));
+  }
+  if ((featured.length && !q) || recent.length) {
     const h2 = document.createElement('div');
     h2.className = 'section-title'; h2.textContent = 'All series';
     app.appendChild(h2);
@@ -473,9 +480,6 @@ function renderStandaloneDetail(app, id) {
   if (b.year) metaParts.push(b.year);
   if (b.type) metaParts.push(b.type);
   const tags = (b.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join('');
-  const commentHtml = b.comment && b.comment.trim()
-    ? b.comment
-    : '<p style="color:var(--muted);font-style:italic;margin:0">No synopsis available.</p>';
 
   layout.innerHTML = `
     <div class="detail-left">
@@ -489,10 +493,11 @@ function renderStandaloneDetail(app, id) {
     </div>
     <div class="detail-right">
       <h3 class="section">Synopsis</h3>
-      <div class="synopsis-content">${commentHtml}</div>
+      <div class="synopsis-content" data-synopsis="${b.hasComment ? b.id : ''}"></div>
     </div>
   `;
   app.appendChild(layout);
+  fillSynopses(layout);
 
   setBreadcrumb([
     { label: 'Standalones', href: '#/standalones' },
@@ -633,80 +638,25 @@ function renderTagDetail(app, tagSlug) {
   ]);
 }
 
-function renderHallOfFame(app) {
-  const entries = (state.overrides && state.overrides.hall_of_fame) || [];
+function renderTierPage(app, slug) {
+  const tier = slug === 'unranked' ? null : slug.toUpperCase();
+  if (tier && !TIERS.includes(tier)) { app.innerHTML = '<p class="empty-state">No such tier.</p>'; return; }
+  const name = tier ? `${tier} tier` : 'Unranked';
+  const entries = visibleEntries().filter(e => (e.data.tier || null) === tier);
+
+  app.insertAdjacentHTML('beforeend', `
+    <a class="tier-back" href="#/tiers">← My Tier-list</a>
+    <h2 class="section-title">${name} (${entries.length.toLocaleString()})</h2>`);
+
   if (!entries.length) {
-    const e = document.createElement('p');
-    e.className = 'empty-state';
-    e.innerHTML = 'Hall of Fame is empty.<br><small>Add entries to <code>overrides.json</code> under <code>hall_of_fame</code> and reload.</small>';
-    app.appendChild(e);
+    app.insertAdjacentHTML('beforeend', '<p class="empty-state">Nothing here matches.</p>');
     return;
   }
-
-  const grid = document.createElement('div');
-  grid.className = 'hall-grid';
-  const missing = [];
-
-  entries.forEach((entry, i) => {
-    let item = null;
-    if (entry.kind === 'series') {
-      const s = state.series.find(x => x.slug === entry.slug);
-      if (!s) {
-        console.warn(`Hall of Fame: series slug "${entry.slug}" not found.`);
-        missing.push(`series "${entry.slug}"`);
-        return;
-      }
-      const sPink = getSeriesAccent(s) === 'pinkgold';
-      item = document.createElement('div');
-      item.className = 'hall-item' + (sPink ? ' pink-accent' : '');
-      item.innerHTML = `
-        <div class="hall-rank">${i + 1}</div>
-        ${renderSeriesMosaic(s)}
-        <div class="title">${esc(s.name)}</div>
-        <div class="sub">${esc(s.authors.join(', '))} · ${s.bookCount} book${s.bookCount > 1 ? 's' : ''}</div>
-        ${entry.note ? `<div class="hall-note">${esc(entry.note)}</div>` : ''}
-      `;
-      item.onclick = () => { location.hash = `#/series/${s.slug}`; };
-      item.style.cursor = 'pointer';
-    } else if (entry.kind === 'book') {
-      const b = state.books[entry.id];
-      if (!b) {
-        console.warn(`Hall of Fame: book id "${entry.id}" not found.`);
-        missing.push(`book "${entry.id}"`);
-        return;
-      }
-      const seriesSlug = state.bookToSeriesSlug[b.id];
-      const parentSeries = seriesSlug ? state.series.find(x => x.slug === seriesSlug) : null;
-      const bPink = b.accent === 'pinkgold' || (parentSeries && getSeriesAccent(parentSeries) === 'pinkgold');
-      item = document.createElement('div');
-      item.className = 'hall-item' + (bPink ? ' pink-accent' : '');
-      item.innerHTML = `
-        <div class="hall-rank">${i + 1}</div>
-        <div class="cover-stack">${coverImg(b, 300, 'front', false)}</div>
-        <div class="title">${esc(b.title)}</div>
-        <div class="sub">${esc((b.authors || []).join(', '))}</div>
-        ${entry.note ? `<div class="hall-note">${esc(entry.note)}</div>` : ''}
-      `;
-      item.style.cursor = 'pointer';
-      item.onclick = () => {
-        if (seriesSlug) location.hash = `#/series/${seriesSlug}/${b.id}`;
-        else location.hash = `#/standalone/${b.id}`;
-      };
-    }
-    if (item) grid.appendChild(item);
-  });
-
-  app.appendChild(grid);
-
-  if (missing.length) {
-    const w = document.createElement('p');
-    w.style.color = 'var(--muted)';
-    w.style.fontSize = '12px';
-    w.style.marginTop = '18px';
-    w.style.textAlign = 'center';
-    w.textContent = `Could not resolve: ${missing.join(', ')} — check overrides.json`;
-    app.appendChild(w);
-  }
+  const key = `tier-${slug}`;
+  const { items, page, totalPages, total } = getPaginated(entries, key);
+  app.appendChild(buildAll(items, key));
+  const pg = renderPagination(key, page, totalPages, total);
+  if (pg) app.appendChild(pg);
 }
 
 function renderStats(app) {
@@ -886,7 +836,7 @@ function renderView() {
     author: 'authors',
     authors: 'authors',
     tags: 'tags',
-    hall: 'hall',
+    tiers: 'tiers',
     wall: 'wall',
     stats: 'stats',
   };
@@ -894,7 +844,8 @@ function renderView() {
   document.querySelectorAll('.tabs a').forEach(a =>
     a.classList.toggle('active', a.dataset.tab === activeTab));
 
-  if (hasActiveFilters() && !isReadingDetail) {
+  // The tier list filters within its tiers instead of showing unified results
+  if (hasActiveFilters() && !isReadingDetail && tab !== 'tiers') {
     renderSearchResults(app);
     return;
   }
@@ -907,7 +858,8 @@ function renderView() {
   if (tab === 'author' && parts[1]) return renderAuthorDetail(app, parts[1]);
   if (tab === 'tags' && parts[1]) return renderTagDetail(app, parts[1]);
   if (tab === 'tags') return renderTags(app);
-  if (tab === 'hall') return renderHallOfFame(app);
+  if (tab === 'tiers' && parts[1]) return renderTierPage(app, parts[1]);
+  if (tab === 'tiers') return renderTierList(app);
   if (tab === 'stats') return renderStats(app);
   if (tab === 'wall') return renderWall(app);
 
@@ -994,11 +946,41 @@ export function render() {
   }
 }
 
+/* ============ Keeping your place ============ */
+const places = new Map(); // hash -> { y, pages, rows }
+const isDeeper = hash => /^#\/(series|standalone|author|tags|tiers)\/[^/]/.test(hash);
+
+function rememberPlace(hash) {
+  const rows = {};
+  document.querySelectorAll('[data-row]').forEach(r => { rows[r.dataset.row] = r.scrollLeft; });
+  places.set(hash, { y: window.scrollY, pages: { ...state.pages }, rows });
+}
+
+function markVisited() {
+  history.replaceState({ ...history.state, seen: true }, '');
+}
+
 export function renderRoute() {
+  const from = state._lastRenderHash || '#/';
+  const to = location.hash || '#/';
+  rememberPlace(from);
+
+  // Restore on browser Back/Forward, and when returning up from a deeper page
+  const traversed = !!(history.state && history.state.seen);
+  const goingUp = isDeeper(from) && from.startsWith(to === '#/' ? '#/series/' : to);
+  const fromBook = /^#\/(series|standalone)\/[^/]/.test(from) && !/^#\/(series|standalone)\/[^/]/.test(to);
+  const place = (traversed || goingUp || fromBook) ? places.get(to) : null;
+  markVisited();
+
   const run = () => {
     resetPages();
+    if (place) Object.assign(state.pages, place.pages);
     window.scrollTo(0, 0);
     render();
+    if (place) {
+      document.querySelectorAll('[data-row]').forEach(r => { r.scrollLeft = place.rows[r.dataset.row] || 0; });
+      window.scrollTo({ top: place.y, behavior: 'instant' });
+    }
   };
 
   const canVT = typeof document.startViewTransition === 'function' && !prefersReducedMotion();
