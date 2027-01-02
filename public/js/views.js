@@ -18,6 +18,9 @@ import {
 import { wireImageFades } from './image-fade.js';
 import { updateMobileFilterIndicator, updateMobileSheetHeight } from './mobile-sheet.js';
 
+import { renderHome } from './home.js';
+import { similar } from './similar.js';
+
 const SITE_TITLE = 'My Bookshelf';
 const TAB_TITLES = {
   series: 'Series', standalones: 'Standalones', standalone: 'Standalones', authors: 'Authors', author: 'Authors',
@@ -208,6 +211,7 @@ function buildSeriesRightContent(s, ordered, sel) {
     <div class="synopsis-content" data-synopsis="${sel.hasComment ? sel.id : ''}"></div>
   `;
   fillSynopses(right);
+  right.appendChild(similar(sel));
 
   const prevBtn = right.querySelector('.nav-btn[data-dir="prev"]');
   const nextBtn = right.querySelector('.nav-btn[data-dir="next"]');
@@ -354,6 +358,7 @@ function renderSeriesDetail(app, slug, specificBookId) {
         <div class="synopsis-content m-synopsis" data-synopsis="${sel.hasComment ? sel.id : ''}"></div>
       `;
       fillSynopses(wrap);
+      wrap.appendChild(similar(sel));
 
       const backBtn = wrap.querySelector('#m-back-to-list');
       if (backBtn) backBtn.onclick = () => {
@@ -575,6 +580,7 @@ function renderStandaloneDetail(app, id) {
   `;
   app.appendChild(layout);
   fillSynopses(layout);
+  layout.querySelector('.detail-right').appendChild(similar(b));
 
   setBreadcrumb([
     { label: 'Standalones', href: '#/standalones' },
@@ -833,24 +839,6 @@ function renderWall(app) {
     e.textContent = 'No books to display.';
     app.appendChild(e);
   }
-}
-
-function renderHome(app) {
-  const books = Object.values(state.books);
-  if (books.length) {
-    const b = books[Math.floor(Date.now() / 864e5) % books.length];
-    const series = state.bookToSeriesSlug[b.id];
-    app.insertAdjacentHTML('beforeend', `<div class="section-title">Book of the day</div>
-      <a class="home-pick" href="${series ? `#/series/${series}/${b.id}` : `#/standalone/${b.id}`}">
-        ${coverImg(b, 300, '', false)}
-        <div><h2>${esc(b.title)}</h2><p>${esc((b.authors || []).join(', '))}</p></div></a>`);
-  }
-  [['Recently added', recentEntries(), 'homeRecent'],
-   ['My S tier', visibleEntries().filter(e => e.data.tier === 'S'), 'homeTop']].forEach(([label, entries, key]) => {
-    if (!entries.length) return;
-    app.insertAdjacentHTML('beforeend', `<div class="section-title">${label}</div>`);
-    app.appendChild(buildRow(entries, key));
-  });
 }
 
 async function renderLog(app) {
