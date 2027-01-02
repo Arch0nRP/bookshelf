@@ -256,6 +256,15 @@ export function selectSeriesBook(bookId) {
   }
 }
 
+/* Plain clicks are handled in place; new-tab and other modified clicks stay native. */
+function onPlainClick(link, handler) {
+  link.addEventListener('click', e => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    handler();
+  });
+}
+
 function renderSeriesDetail(app, slug, specificBookId) {
   const s = state.series.find(x => x.slug === slug);
   if (!s) { app.innerHTML = '<p class="empty-state">Series not found.</p>'; return; }
@@ -348,7 +357,8 @@ function renderSeriesDetail(app, slug, specificBookId) {
     listWrap.appendChild(hint);
 
     ordered.forEach(b => {
-      const item = document.createElement('div');
+      const item = document.createElement('a');
+      item.href = `#/series/${slug}/${b.id}`;
       item.className = 'book-item m-book-card';
       item.dataset.bookId = b.id;
       const idxLabel = b.series_index != null ? `#${b.series_index}` : '';
@@ -360,12 +370,12 @@ function renderSeriesDetail(app, slug, specificBookId) {
           <div class="sbi-meta">${b.year || ''}${b.type ? ' · ' + esc(b.type) : ''}</div>
         </div>
       `;
-      item.onclick = () => {
+      onPlainClick(item, () => {
         rememberPlace(state._lastRenderHash);
         history.pushState({ fromList: true }, '', `#/series/${slug}/${b.id}`);
         render();
         window.scrollTo(0, 0);
-      };
+      });
       listWrap.appendChild(item);
     });
 
@@ -385,7 +395,8 @@ function renderSeriesDetail(app, slug, specificBookId) {
   const listEl = document.createElement('div');
   listEl.className = 'series-list';
   ordered.forEach(b => {
-    const item = document.createElement('div');
+    const item = document.createElement('a');
+    item.href = `#/series/${slug}/${b.id}`;
     item.className = 'book-item' + (b.id === state.selectedSeriesBookId ? ' selected' : '');
     item.dataset.bookId = b.id;
     const idxLabel = b.series_index != null ? `#${b.series_index}` : '';
@@ -397,7 +408,7 @@ function renderSeriesDetail(app, slug, specificBookId) {
         <div class="sbi-meta">${b.year || ''}${b.type ? ' · ' + esc(b.type) : ''}</div>
       </div>
     `;
-    item.onclick = () => selectSeriesBook(b.id);
+    onPlainClick(item, () => selectSeriesBook(b.id));
     listEl.appendChild(item);
   });
   layout.appendChild(listEl);
@@ -572,10 +583,10 @@ function renderTags(app) {
   const cloud = document.createElement('div');
   cloud.className = 'tag-cloud';
   sorted.forEach(t => {
-    const chip = document.createElement('span');
+    const chip = document.createElement('a');
     chip.className = 'tag-chip';
     chip.innerHTML = `${esc(t.name)}<span class="tag-count">${t.count}</span>`;
-    chip.onclick = () => { location.hash = `#/tags/${slugify(t.key)}`; };
+    chip.href = `#/tags/${slugify(t.key)}`;
     cloud.appendChild(chip);
   });
   app.appendChild(cloud);
@@ -712,13 +723,13 @@ function renderWall(app) {
     wall.className = 'wall';
     items.forEach(b => {
       const isPink = b.accent === 'pinkgold';
-      const wrap = document.createElement('div');
+      const wrap = document.createElement('a');
       wrap.className = 'wall-item' + (isPink ? ' accent-pinkgold pink-accent' : (b.accent ? ` accent-${b.accent}` : ''));
       wrap.innerHTML = `
         ${wallCover(b)}
         <div class="wall-title">${esc(b.title)}</div>
       `;
-      wrap.onclick = () => { location.hash = `#/standalone/${b.id}`; };
+      wrap.href = `#/standalone/${b.id}`;
       wall.appendChild(wrap);
     });
     app.appendChild(wall);
@@ -738,15 +749,13 @@ function renderWall(app) {
     wall.className = 'wall';
     items.forEach(({ book, seriesSlug, seriesPink }) => {
       const isPink = seriesPink || book.accent === 'pinkgold';
-      const wrap = document.createElement('div');
+      const wrap = document.createElement('a');
       wrap.className = 'wall-item' + (isPink ? ' accent-pinkgold pink-accent' : (book.accent ? ` accent-${book.accent}` : ''));
       wrap.innerHTML = `
         ${wallCover(book)}
         <div class="wall-title">${esc(book.title)}</div>
       `;
-      wrap.onclick = () => {
-        location.hash = `#/series/${seriesSlug}/${book.id}`;
-      };
+      wrap.href = `#/series/${seriesSlug}/${book.id}`;
       wall.appendChild(wrap);
     });
     app.appendChild(wall);

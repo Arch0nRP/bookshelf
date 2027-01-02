@@ -1,4 +1,5 @@
 import { BASE_URL, slugify } from './util.js';
+import { icon } from './icons.js';
 
 export const PAGE_SIZE = 100;
 
@@ -125,7 +126,7 @@ export function getSeriesAccent(s) {
 
 export function updateThemeToggle() {
   const btn = document.getElementById('theme-toggle');
-  if (btn) btn.textContent = state.theme === 'dark' ? '☀️' : '🌙';
+  if (btn) btn.innerHTML = icon(state.theme === 'dark' ? 'sun' : 'moon');
 }
 
 export function toggleTheme() {
@@ -155,7 +156,7 @@ export function updateViewToggle() {
   const btn = document.getElementById('view-toggle');
   if (!btn) return;
   const isList = state.viewMode === 'list';
-  btn.textContent = isList ? '▦' : '☰';
+  btn.innerHTML = icon(isList ? 'grid' : 'list');
   const label = isList ? 'Switch to grid view' : 'Switch to list view';
   btn.title = label;
   btn.setAttribute('aria-label', label);

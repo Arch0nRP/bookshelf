@@ -41,12 +41,19 @@ function card(e, i, prefix, list) {
   return (list ? renderBookListItem : renderBookCard)(e.data, i, prefix);
 }
 
+/* On desktop, covers that wrap out of view are also taken out of the tab order. */
+const rowSizes = new ResizeObserver(changes => changes.forEach(({ target }) => {
+  const top = target.firstElementChild?.offsetTop;
+  [...target.children].forEach(c => { c.inert = c.offsetTop > top; });
+}));
+
 /* One line of covers: clipped to fit on desktop, swipeable on mobile (see CSS). */
 export function buildRow(entries, prefix) {
   const row = document.createElement('div');
   row.className = 'shelf-row';
   row.dataset.row = prefix;
   entries.slice(0, ROW_LIMIT).forEach((e, i) => row.appendChild(card(e, i, prefix, false)));
+  rowSizes.observe(row);
   return row;
 }
 

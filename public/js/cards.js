@@ -28,7 +28,7 @@ export function renderSeriesMosaic(s) {
 }
 
 export function renderSeriesCard(s, i = 0, keyPrefix = 'series') {
-  const card = document.createElement('div');
+  const card = document.createElement('a');
   const isPink = getSeriesAccent(s) === 'pinkgold';
   card.className = 'card' + (isPink ? ' pink-accent' : '');
   card.dataset.cardKey = `${keyPrefix}:${s.slug}`;
@@ -45,12 +45,12 @@ export function renderSeriesCard(s, i = 0, keyPrefix = 'series') {
 
   attachPreview(card, state.books[s.firstBookId], isPink);
 
-  card.onclick = () => { location.hash = `#/series/${s.slug}`; };
+  card.href = `#/series/${s.slug}`;
   return card;
 }
 
 export function renderBookCard(b, i = 0, keyPrefix = 'book') {
-  const c = document.createElement('div');
+  const c = document.createElement('a');
   const isPink = b.accent === 'pinkgold';
   c.className = 'card' + (isPink ? ' pink-accent' : '');
   c.dataset.cardKey = `${keyPrefix}:${b.id}`;
@@ -61,7 +61,7 @@ export function renderBookCard(b, i = 0, keyPrefix = 'book') {
     <div class="sub">${esc((b.authors || []).join(', '))}</div>
   `;
   attachPreview(c, b, isPink);
-  c.onclick = () => { location.hash = `#/standalone/${b.id}`; };
+  c.href = `#/standalone/${b.id}`;
   return c;
 }
 
@@ -69,7 +69,7 @@ export function renderBookCard(b, i = 0, keyPrefix = 'book') {
 
 export function renderSeriesListItem(s, i = 0, keyPrefix = 'series') {
   const isPink = getSeriesAccent(s) === 'pinkgold';
-  const row = document.createElement('div');
+  const row = document.createElement('a');
   row.className = 'catalog-item' + (isPink ? ' pink-accent' : '');
   row.dataset.cardKey = `${keyPrefix}:${s.slug}`;
 
@@ -92,13 +92,13 @@ export function renderSeriesListItem(s, i = 0, keyPrefix = 'series') {
 
   attachPreview(row, state.books[s.firstBookId], isPink);
 
-  row.onclick = () => { location.hash = `#/series/${s.slug}`; };
+  row.href = `#/series/${s.slug}`;
   return row;
 }
 
 export function renderBookListItem(b, i = 0, keyPrefix = 'book') {
   const isPink = b.accent === 'pinkgold';
-  const row = document.createElement('div');
+  const row = document.createElement('a');
   row.className = 'catalog-item' + (isPink ? ' pink-accent' : '');
   row.dataset.cardKey = `${keyPrefix}:${b.id}`;
 
@@ -122,6 +122,6 @@ export function renderBookListItem(b, i = 0, keyPrefix = 'book') {
   `;
 
   attachPreview(row, b, isPink);
-  row.onclick = () => { location.hash = `#/standalone/${b.id}`; };
+  row.href = `#/standalone/${b.id}`;
   return row;
 }

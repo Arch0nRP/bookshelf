@@ -14,6 +14,7 @@
 - `js/filters.js` — **single filter source of truth** `state.filters`; `setFilters`,
   `resetFilters`, `syncFilterUI` (desktop DOM), query/sort functions, `getVisibleSearchResults`.
 - `js/preview.js` — hover tooltip (hide/attachPreview).
+- `js/icons.js` — line icons; `fonts/` holds EB Garamond (+ OFL.txt, keep it with the fonts).
 - `js/synopsis.js` — loads `data/synopsis/<bookId>.json` on demand (books.json has only `hasComment`).
 - `js/tiers.js` — tier list, shelf rows (also Recently added). Routes `#/tiers`, `#/tiers/<s..e|unranked>`.
 - `js/surprise.js` — random pick menu.
@@ -56,7 +57,8 @@
 14. **Hidden items** are left out of all exported book data, and their thumbnails are deleted.
 15. **Tiers** come from Calibre tags `tier.S`…`tier.E`; a series takes the highest tier on any of its books.
     `status.toread` feeds Surprise me. Neither shows as a tag.
-16. **Keeping your place**: `renderRoute` restores pages and scroll on Back and when returning from a book.
+16. **Books, series and tags are real `<a href>` links**; in-place selection only intercepts plain clicks.
+17. **Keeping your place**: `renderRoute` restores pages and scroll on Back and when returning from a book.
 
 ## Local dev
 - `python server.py` → http://localhost:8000 (watches Calibre metadata.db + overrides/config/export.py,

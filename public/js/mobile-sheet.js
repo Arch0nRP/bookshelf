@@ -29,7 +29,7 @@ export function ensureMobileSheet() {
   sheet.innerHTML = `
     <div class="m-sheet-topbar">
       <div class="m-sheet-search-row">
-        <span class="m-sheet-search-icon">🔍</span>
+        <span class="m-sheet-search-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></span>
         <input id="m-sheet-search" type="search" placeholder="Search title, series, author, tag…" autocomplete="off">
       </div>
       <div class="m-sheet-actions-row">
