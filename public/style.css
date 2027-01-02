@@ -149,6 +149,31 @@ header {
 h1 { margin: 0; font-size: 22px; letter-spacing: .3px; }
 [data-theme="dark"] h1 { color: var(--gold-bright); }
 
+/* Header brand icon + title */
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.brand-icon {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  object-fit: cover;
+  border-radius: 7px;
+  padding: 3px;
+  background: #0d0c0a; /* dark backing so cream art pops on light theme too */
+  border: 1px solid var(--gold);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .18);
+  transition: border-color .25s ease, background-color .25s ease;
+}
+
+[data-theme="dark"] .brand-icon {
+  border-color: rgba(212, 175, 55, 0.55);
+}
+
 .header-actions {
   display: flex;
   align-items: center;
@@ -1262,6 +1287,20 @@ img.img-loaded { animation: imgFadeIn .55s cubic-bezier(.22, 1, .36, 1) both; }
     overflow: hidden;
     text-overflow: ellipsis;
     max-width: 45vw;
+  }
+  .brand {
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  }
+  .brand-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  }
+  .brand h1 {
+  max-width: none;
+  min-width: 0;
   }
   .header-actions { gap: 6px; flex-shrink: 0; }
   .theme-toggle, .icon-btn {
