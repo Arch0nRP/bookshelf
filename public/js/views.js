@@ -16,6 +16,7 @@ import {
   TIERS, visibleEntries, recentEntries, buildRow, buildAll, renderTierList
 } from './tiers.js';
 import { wireImageFades } from './image-fade.js';
+import { renderLog } from './changelog.js';
 import { updateMobileFilterIndicator, updateMobileSheetHeight } from './mobile-sheet.js';
 
 import { renderHome } from './home.js';
@@ -775,86 +776,90 @@ function wallCover(book) {
   return `<div class="cover-placeholder">${esc((book.title || '?').trim().charAt(0).toUpperCase())}</div>`;
 }
 
+const WALL_BATCH = 200;
+
+function wallItem({ book, href, isPink }) {
+  const a = document.createElement('a');
+  a.className = 'wall-item' + (isPink ? ' accent-pinkgold pink-accent' : (book.accent ? ` accent-${book.accent}` : ''));
+  a.innerHTML = `
+    ${wallCover(book)}
+    <div class="wall-title">${esc(book.title)}</div>
+  `;
+  a.href = href;
+  return a;
+}
+
+/* Thousands of covers at once is slow on a phone, so they are added in batches as the
+   page is scrolled. The number shown is kept in state.pages, so Back restores it. */
 function renderWall(app) {
   renderStats(app);
-  const standaloneBooks = state.standalones.slice();
-  const seriesBooks = [];
+
+  const standalones = state.standalones.map(book => ({
+    book, href: `#/standalone/${book.id}`, isPink: book.accent === 'pinkgold',
+  }));
+  const inSeries = [];
   state.series.forEach(s => {
     const seriesPink = getSeriesAccent(s) === 'pinkgold';
     s.books.forEach(id => {
-      const b = state.books[id];
-      if (b) seriesBooks.push({ book: b, seriesSlug: s.slug, seriesPink });
+      const book = state.books[id];
+      if (book) inSeries.push({ book, href: `#/series/${s.slug}/${id}`, isPink: seriesPink || book.accent === 'pinkgold' });
     });
   });
 
-  if (standaloneBooks.length) {
-    const h = document.createElement('div');
-    h.className = 'section-title';
-    h.textContent = `Standalones (${standaloneBooks.length})`;
-    app.appendChild(h);
+  const sections = [
+    [`Standalones (${standalones.length})`, standalones],
+    [`Series (${inSeries.length} books)`, inSeries],
+  ].filter(([, items]) => items.length)
+    .map(([title, items]) => ({ title, items, shown: 0, grid: null }));
 
-    const wall = document.createElement('div');
-    wall.className = 'wall';
-    standaloneBooks.forEach(b => {
-      const isPink = b.accent === 'pinkgold';
-      const wrap = document.createElement('a');
-      wrap.className = 'wall-item' + (isPink ? ' accent-pinkgold pink-accent' : (b.accent ? ` accent-${b.accent}` : ''));
-      wrap.innerHTML = `
-        ${wallCover(b)}
-        <div class="wall-title">${esc(b.title)}</div>
-      `;
-      wrap.href = `#/standalone/${b.id}`;
-      wall.appendChild(wrap);
-    });
-    app.appendChild(wall);
-
+  if (!sections.length) {
+    app.insertAdjacentHTML('beforeend', '<p class="empty-state">No books to display.</p>');
+    return;
   }
 
-  if (seriesBooks.length) {
-    const h = document.createElement('div');
-    h.className = 'section-title';
-    h.textContent = `Series (${seriesBooks.length} books)`;
-    app.appendChild(h);
+  const total = standalones.length + inSeries.length;
+  const body = document.createElement('div');
+  const more = document.createElement('button'); // also works without scrolling, e.g. by keyboard
+  more.type = 'button';
+  more.className = 'tier-more log-more wall-more';
+  more.textContent = 'Show more';
+  app.append(body, more);
 
-    const wall = document.createElement('div');
-    wall.className = 'wall';
-    seriesBooks.forEach(({ book, seriesSlug, seriesPink }) => {
-      const isPink = seriesPink || book.accent === 'pinkgold';
-      const wrap = document.createElement('a');
-      wrap.className = 'wall-item' + (isPink ? ' accent-pinkgold pink-accent' : (book.accent ? ` accent-${book.accent}` : ''));
-      wrap.innerHTML = `
-        ${wallCover(book)}
-        <div class="wall-title">${esc(book.title)}</div>
-      `;
-      wrap.href = `#/series/${seriesSlug}/${book.id}`;
-      wall.appendChild(wrap);
-    });
-    app.appendChild(wall);
+  let shown = 0;
+  const fill = limit => {
+    for (const s of sections) {
+      if (shown >= limit) break;
+      const next = s.items.slice(s.shown, s.shown + limit - shown);
+      if (!next.length) continue;
+      if (!s.grid) {
+        body.insertAdjacentHTML('beforeend', `<div class="section-title">${s.title}</div>`);
+        s.grid = document.createElement('div');
+        s.grid.className = 'wall';
+        body.appendChild(s.grid);
+      }
+      next.forEach(item => s.grid.appendChild(wallItem(item)));
+      s.shown += next.length;
+      shown += next.length;
+    }
+    more.hidden = shown >= total;
+  };
+  fill((state.pages.wall || 1) * WALL_BATCH);
 
-  }
-
-  if (!standaloneBooks.length && !seriesBooks.length) {
-    const e = document.createElement('p');
-    e.className = 'empty-state';
-    e.textContent = 'No books to display.';
-    app.appendChild(e);
-  }
-}
-
-async function renderLog(app) {
-  const box = document.createElement('div');
-  box.className = 'changelog';
-  app.appendChild(box);
-  let log = [];
-  try {
-    const r = await fetch(BASE_URL + 'data/changelog.json');
-    if (r.ok) log = await r.json();
-  } catch { /* shown as empty */ }
-  if (!log.length) { box.innerHTML = '<p class="empty-state">No changes recorded yet. New books will appear here after your next export.</p>'; return; }
-  box.innerHTML = log.map(day => `<h2 class="section-title">${esc(new Date(day.date + 'T00:00').toLocaleDateString(undefined, { dateStyle: 'long' }))}</h2>`
-    + [['added', 'Added'], ['completed', 'Series completed'], ['removed', 'Removed']]
-      .filter(([k]) => day[k] && day[k].length)
-      .map(([k, label]) => `<h3>${label} (${day[k].length})</h3><ul>${day[k].map(x => `<li>${esc(x.title)}</li>`).join('')}</ul>`).join('')).join('');
+  if (more.hidden) return;
+  const grow = () => {
+    state.pages.wall = (state.pages.wall || 1) + 1;
+    fill(state.pages.wall * WALL_BATCH);
+  };
+  // Load the next batch shortly before the end of the page comes into view
+  const watch = new IntersectionObserver(([entry]) => {
+    if (!more.isConnected) { watch.disconnect(); return; }
+    if (!entry.isIntersecting) return;
+    grow();
+    watch.unobserve(more);
+    if (!more.hidden) watch.observe(more); // fires again if still in view
+  }, { rootMargin: '800px' });
+  more.onclick = grow;
+  requestAnimationFrame(() => { if (more.isConnected) watch.observe(more); });
 }
 
 function renderSearchResults(app) {

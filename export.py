@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Export the two Calibre libraries to JSON + cover thumbnails."""
 import json, re, sqlite3, sys, time, unicodedata
+from html import unescape
 from collections import Counter, defaultdict
 from datetime import datetime
 from pathlib import Path
@@ -213,10 +214,14 @@ def make_covers(library: Path, rel_path: str, has_cover: bool, key: str):
             result[str(sz)] = f"covers/{sz}/{key}.webp"
             continue
         try:
+            previous = out.read_bytes() if out.exists() else None
             img = Image.open(src).convert("RGB")
             img.thumbnail((sz, int(sz * 1.5)))
             img.save(out, "WEBP", quality=80)
-            _note_change()
+            if previous != out.read_bytes():
+                _note_change()
+                if previous is not None:  # a different picture, not just a newer file
+                    CHANGED_COVERS.add(key)
             result[str(sz)] = f"covers/{sz}/{key}.webp"
         except Exception as e:
             print(f"  cover fail {key}: {e}")
@@ -225,6 +230,7 @@ def make_covers(library: Path, rel_path: str, has_cover: bool, key: str):
 # book id -> (library folder, book folder, has_cover). Thumbnails are made later, only
 # for books that survive the hidden filters, so nothing hidden is ever generated.
 COVER_SRC = {}
+CHANGED_COVERS = set()  # book ids whose thumbnail differs from the last export
 
 def process_library(name: str, lib_path: Path):
     log(f"Reading {name}: {lib_path}")
@@ -273,6 +279,19 @@ def apply_covers(books):
         b["cover"] = make_covers(lib_path, rel_path, has_cover, b["id"])
         if i % step == 0 or i == total:
             log(f"  thumbnails {i}/{total}")
+
+def remove_unused_covers(books):
+    """Delete thumbnails of books that are gone, hidden, or no longer have a cover."""
+    wanted = {f"{b['id']}.webp" for b in books if COVER_SRC[b["id"]][2]}
+    removed = 0
+    for sz in CONFIG["cover_sizes"]:
+        for path in (OUT_COVERS / str(sz)).glob("*.webp"):
+            if path.name not in wanted:
+                path.unlink()
+                _note_change()
+                removed += 1
+    if removed:
+        log(f"  removed {removed} unused thumbnails")
 
 def build_series(books):
     """Group series-library books by series; everything without a series is a standalone."""
@@ -388,8 +407,40 @@ def build_stats(series_list, standalones, all_books, path):
     stats["generatedAt"] = previous if (previous and _changes == 0) else datetime.now().isoformat()
     return stats
 
+LOG_KEYS = ("added", "updated", "removed", "completed")
+
+def plain_text(html):
+    """Visible words only, so re-saved but unchanged markup doesn't count as an edit."""
+    return " ".join(unescape(re.sub(r"<[^>]+>", " ", html or "")).split())
+
+def find_updated(books, old_books):
+    """Books already published whose cover or synopsis is now different."""
+    out = []
+    for b in books:
+        old = old_books.get(b["id"])
+        if old is None:
+            continue
+        what = []
+        if b["id"] in CHANGED_COVERS or (b["cover"] and "cover" in old and not old["cover"]):
+            what.append("cover")
+        text = plain_text(b.get("comment"))
+        if text and "hasComment" in old:
+            previous = ""
+            if old["hasComment"]:
+                try:
+                    path = OUT_DATA / "synopsis" / f"{b['id']}.json"
+                    previous = plain_text(json.loads(path.read_text(encoding="utf-8"))["html"])
+                except (ValueError, OSError, KeyError):
+                    previous = None  # nothing to compare with
+            if previous is not None and text != previous:
+                what.append("synopsis")
+        if what:
+            out.append({"id": b["id"], "title": b["title"], "what": what})
+    return out
+
 def write_changelog(books, series_list, hidden_ids, hidden_series):
-    """Compare with the last export. Must run before books.json/series.json are rewritten."""
+    """Compare with the last export. Must run before books.json, series.json and the
+    synopsis files are rewritten."""
     def load(name, default):
         try:
             return json.loads((OUT_DATA / name).read_text(encoding="utf-8"))
@@ -401,6 +452,7 @@ def write_changelog(books, series_list, hidden_ids, hidden_series):
     new = {}
     if old_books:  # the very first export is not "everything added"
         new["added"] = [{"id": b["id"], "title": b["title"]} for b in books if b["id"] not in old_books]
+        new["updated"] = find_updated(books, old_books)
         new["removed"] = [{"id": i, "title": b["title"]} for i, b in old_books.items() if i not in now]
         new["completed"] = [{"id": s["slug"], "title": s["name"]} for s in series_list
                             if s["complete"] and s["slug"] not in done]
@@ -409,15 +461,29 @@ def write_changelog(books, series_list, hidden_ids, hidden_series):
         today = datetime.now().date().isoformat()
         if not log_data or log_data[0]["date"] != today:
             log_data.insert(0, {"date": today})
+        day = log_data[0]
         for key, items in new.items():
-            log_data[0][key] = log_data[0].get(key, []) + items
+            merged = {x["id"]: x for x in day.get(key, [])}  # one line per book per day
+            for x in items:
+                if key == "updated" and x["id"] in merged:
+                    x = {**x, "what": sorted(set(merged[x["id"]]["what"]) | set(x["what"]))}
+                merged[x["id"]] = x
+            if merged:
+                day[key] = list(merged.values())
+        # a book added today is just "added", whatever changed afterwards
+        added = {x["id"] for x in day.get("added", [])}
+        day["updated"] = [x for x in day.get("updated", []) if x["id"] not in added]
     # never publish anything hidden, including in older entries
     secret = set(hidden_ids) | set(hidden_series)
     for day in log_data:
-        for key in ("added", "removed", "completed"):
-            day[key] = [x for x in day.get(key, []) if x["id"] not in secret]
-    log_data = [d for d in log_data if d["added"] or d["removed"] or d["completed"]]
-    write_json(OUT_DATA / "changelog.json", log_data[:100])
+        for key in LOG_KEYS:
+            items = [x for x in day.get(key, []) if x["id"] not in secret]
+            if items:
+                day[key] = items
+            else:
+                day.pop(key, None)
+    log_data = [d for d in log_data if any(d.get(k) for k in LOG_KEYS)]
+    write_json(OUT_DATA / "changelog.json", log_data)
 
 def write_synopses(books):
     """One small file per book, fetched only when it is shown.
@@ -438,6 +504,25 @@ def write_synopses(books):
             old.unlink()
             _note_change()
 
+def check_libraries(read):
+    """Stop before anything is written or deleted if a library looks empty or wrong:
+    nothing in it, or most of the books published from it last time are not there."""
+    try:
+        old = json.loads((OUT_DATA / "books.json").read_text(encoding="utf-8"))
+    except (ValueError, OSError):
+        return  # first export
+    for name, books in read.items():
+        before = {i: b["title"] for i, b in old.items() if i.startswith(f"{name}-")}
+        if not before:
+            continue
+        now = {b["id"]: b["title"] for b in books}
+        # a different library reuses the same id numbers, so titles must match too
+        lost = sum(1 for i, title in before.items() if now.get(i) != title)
+        if not books or (lost > 10 and lost > len(before) / 2):
+            sys.exit(f"STOPPED, nothing was changed: {lost} of the {len(before)} books published from the "
+                     f"'{name}' library are missing from {CONFIG['libraries'][name]}.\n"
+                     "Check the path in config.json. If this is intended, run:  python export.py --allow-missing")
+
 def main():
     start = time.time()
     log("Export starting")
@@ -445,6 +530,9 @@ def main():
     log("Stage 1/5: reading libraries")
     series_raw = process_library("series", Path(CONFIG["libraries"]["series"]))
     standalone_raw = process_library("standalones", Path(CONFIG["libraries"]["standalones"]))
+
+    if "--allow-missing" not in sys.argv:
+        check_libraries({"series": series_raw, "standalones": standalone_raw})
 
     log("Stage 2/5: grouping series")
     # Drop hidden books first, so they don't count towards any series
@@ -461,16 +549,9 @@ def main():
     series_list = [s for s in series_list if s["slug"] not in hidden_series]
     all_books = [b for b in series_raw + standalone_raw if b["id"] not in hidden_ids]
 
-    # Don't publish thumbnails of anything hidden
-    for bid in hidden_books | hidden_ids:
-        for sz in CONFIG["cover_sizes"]:
-            stale = OUT_COVERS / str(sz) / f"{bid}.webp"
-            if stale.exists():
-                stale.unlink()
-                _note_change()
-
     log("Stage 3/5: thumbnails")
     apply_covers(all_books)
+    remove_unused_covers(all_books)
     by_id = {b["id"]: b for b in all_books}
     for s in series_list:
         s["firstCover"] = by_id[s["firstBookId"]]["cover"]

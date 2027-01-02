@@ -66,6 +66,10 @@ By default only `public/` is staged; other changed files are listed but left alo
 | Tags listed in `config.json → accent_tags` | A colour accent for that book or series |
 | Comments | The synopsis (loaded on demand, sanitized in the browser) |
 
+The **Changelog** page is filled in by each export: books added or removed, series marked complete, and new covers or synopses.
+
+The export stops without changing anything if a library is empty or most of its published books are missing (usually a wrong path in `config.json`). If you really did remove them, run `python export.py --allow-missing`, then publish as usual.
+
 ## 🎛️ `overrides.json`
 
 Optional hand-edited settings that Calibre can't express. This file lives in the repo root and is **never published**.

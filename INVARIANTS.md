@@ -19,6 +19,8 @@
   and sanitizes the HTML (`sanitizeHtml`, allowlist) before anything uses it.
 - `js/tiers.js` — tier list, shelf rows (also Recently added). Routes `#/tiers`, `#/tiers/<s..e|unranked>`.
 - `js/surprise.js` — random pick menu.
+- `js/changelog.js` — the Changelog page (`#/log`): months (latest open), days, cover cards, 15 per group
+  until "Show all". Open months/groups are kept in `state.pages` (1 = default, 2 = toggled).
 - `js/cards.js` — renderSeriesMosaic, grid cards (renderSeriesCard, renderBookCard) and list rows
   (renderSeriesListItem, renderBookListItem).
 - `js/image-fade.js` — cover fade-in observer.
@@ -57,9 +59,11 @@
    it was hidden remains in git history — treat hidden items as unlisted, not private.
 10. **No service worker** currently.
 11. **Grid/list view** is `state.viewMode`, saved in localStorage.
-12. **Pagination**: `PAGE_SIZE` (100, rounded up to a full desktop grid row) per section in `state.pages`; Cover Wall is unpaginated; reset on filter or route change.
+12. **Pagination**: `PAGE_SIZE` (100, rounded up to a full desktop grid row) per section in `state.pages`; Cover Wall adds 200 covers at a
+    time as you scroll (count kept in `state.pages.wall`); reset on filter or route change.
 13. **Mobile history**: list → synopsis pushes an entry; prev/next replaces it.
-14. **Hidden items** are left out of all exported book data, and their thumbnails are deleted. Their slugs/ids
+14. **Hidden items** are left out of all exported book data, and their thumbnails are deleted (as are the
+    thumbnails of removed books). Their slugs/ids
     exist only in the unpublished root `overrides.json`.
 15. **Tiers** come from Calibre tags `tier.S`…`tier.E`; a series takes the highest tier on any of its books.
     `status.toread` feeds Surprise me. Neither shows as a tag.
@@ -90,3 +94,7 @@ Mobile (<=720px): 2-col grid, tabs scroll, series list → synopsis → back, pr
 simple + advanced, tag/author detail keeps tabs/icons, header auto-hide, resize across 720px.
 ## Routes
 `#/` Home, `#/series` series list, `#/wall` covers + stats, `#/log` changelog (`data/changelog.json`, written by export.py).
+
+`changelog.json`: newest day first, full history (no cap). Each day is `{date, added?, updated?, removed?,
+completed?}`; `updated` items carry `what: ["cover" | "synopsis"]`. A book added that day is never also
+"updated". Hidden ids are filtered out of every day on every export.
