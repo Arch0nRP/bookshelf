@@ -3,7 +3,7 @@ import {
   state, loadLibraryData, populateFilters, updateThemeToggle, toggleTheme,
   toggleViewMode, updateViewToggle
 } from './state.js';
-import { setFilters } from './filters.js';
+import { setFilters, resetFilters } from './filters.js';
 import { render, renderRoute, selectSeriesBook } from './views.js';
 import { hidePreview } from './preview.js';
 import {
@@ -107,6 +107,15 @@ function bindEvents() {
     };
   }
 
+  const clearBtn = document.getElementById('clear-filters');
+  if (clearBtn) {
+    clearBtn.onclick = () => {
+      resetFilters();
+      render();
+      updateMobileFilterIndicator();
+    };
+  }
+
   const searchEl = document.getElementById('search');
   if (searchEl) {
     searchEl.addEventListener('input', () => {
@@ -163,6 +172,7 @@ function bindEvents() {
 
   // Arrow-key navigation in series detail
   window.addEventListener('keydown', (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
     const t = e.target;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
 

@@ -2,14 +2,15 @@ import { state, getSeriesAccent, getSeriesBooksForMosaic } from './state.js';
 import { esc, coverImg } from './util.js';
 import { attachPreview } from './preview.js';
 
-function getSeriesBadgeHtml(s) {
+function getSeriesBadgeHtml(s, showCount = false) {
   const gapCount = (s.gaps && s.gaps.length) || 0;
   if (s.complete) return `<span class="badge complete">Complete</span>`;
   if (s.totalKnown && s.bookCount < s.totalKnown)
     return `<span class="badge">${s.bookCount} of ${s.totalKnown}</span>`;
   if (gapCount)
     return `<span class="badge">${s.bookCount} · ${gapCount} gap${gapCount > 1 ? 's' : ''}</span>`;
-  return `<span class="badge">${s.bookCount}</span>`;
+  if (!showCount) return ''; // list rows already say how many books
+  return `<span class="badge">${s.bookCount} book${s.bookCount === 1 ? '' : 's'}</span>`;
 }
 
 export function renderSeriesMosaic(s) {
@@ -33,12 +34,13 @@ export function renderSeriesCard(s, i = 0, keyPrefix = 'series') {
   card.dataset.cardKey = `${keyPrefix}:${s.slug}`;
   card.style.animationDelay = `${Math.min(i * 20, 400)}ms`;
 
-  const badge = getSeriesBadgeHtml(s);
+  const badge = getSeriesBadgeHtml(s, true);
 
   card.innerHTML = `
     ${renderSeriesMosaic(s)}
-    <div class="title">${esc(s.name)}${badge}</div>
+    <div class="title">${esc(s.name)}</div>
     <div class="sub">${esc(s.authors.join(', '))}</div>
+    <div class="card-meta">${badge}</div>
   `;
 
   const firstBook = state.books[s.firstBookId];

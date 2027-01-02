@@ -14,7 +14,8 @@
 - `js/filters.js` — **single filter source of truth** `state.filters`; `setFilters`,
   `resetFilters`, `syncFilterUI` (desktop DOM), query/sort functions, `getVisibleSearchResults`.
 - `js/preview.js` — hover tooltip (show/hide/attachPreview).
-- `js/cards.js` — renderSeriesMosaic, renderSeriesCard, renderBookCard.
+- `js/cards.js` — renderSeriesMosaic, grid cards (renderSeriesCard, renderBookCard) and list rows
+  (renderSeriesListItem, renderBookListItem).
 - `js/image-fade.js` — cover fade-in observer.
 - `js/mobile-sheet.js` — mobile search/filter sheet; owns its DOM + counts/indicator.
 - `js/views.js` — all view renderers, router (`renderView`), `render`, `renderRoute`, FLIP,
@@ -45,6 +46,10 @@
    expands filters; Clear resets `state.filters`; Done closes. Header hides while sheet open.
 9. **Hidden books/series** (overrides) are not truly private — treated as unlisted.
 10. **No service worker** currently.
+11. **Grid/list view** is `state.viewMode`, saved in localStorage.
+12. **Pagination**: `PAGE_SIZE` (100) per section in `state.pages`; reset on filter or route change.
+13. **Mobile history**: list → synopsis pushes an entry; prev/next replaces it.
+14. **Hidden items** are left out of all exported book data, and their thumbnails are deleted.
 
 ## Local dev
 - `python server.py` → http://localhost:8000 (watches Calibre metadata.db + overrides/config/export.py,

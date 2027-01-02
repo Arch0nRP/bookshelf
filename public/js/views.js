@@ -242,7 +242,7 @@ export function selectSeriesBook(bookId) {
   const listEl = document.querySelector('.series-list');
   const scrollTop = listEl ? listEl.scrollTop : 0;
   state.selectedSeriesBookId = bookId;
-  history.replaceState(null, '', `#/series/${slug}/${bookId}`);
+  history.replaceState(history.state, '', `#/series/${slug}/${bookId}`);
   render();
   if (isMobile) {
     window.scrollTo(0, 0);
@@ -317,6 +317,8 @@ function renderSeriesDetail(app, slug, specificBookId) {
 
       const backBtn = wrap.querySelector('#m-back-to-list');
       if (backBtn) backBtn.onclick = () => {
+        // Came from the list: step back so history doesn't pile up
+        if (history.state && history.state.fromList) { history.back(); return; }
         history.replaceState(null, '', `#/series/${slug}`);
         render();
         window.scrollTo(0, 0);
@@ -359,7 +361,7 @@ function renderSeriesDetail(app, slug, specificBookId) {
         </div>
       `;
       item.onclick = () => {
-        history.replaceState(null, '', `#/series/${slug}/${b.id}`);
+        history.pushState({ fromList: true }, '', `#/series/${slug}/${b.id}`);
         render();
         window.scrollTo(0, 0);
       };
@@ -727,8 +729,15 @@ function renderStats(app) {
 
   const note = document.createElement('p');
   note.className = 'stats-note';
-  note.textContent = `Generated: ${state.stats.generatedAt || ''}`;
+  const when = new Date(state.stats.generatedAt);
+  note.textContent = isNaN(when) ? '' : `Updated ${when.toLocaleString(undefined, { dateStyle: 'long', timeStyle: 'short' })}`;
   app.appendChild(note);
+}
+
+function wallCover(book) {
+  const url = coverUrl(book, 100);
+  if (url) return `<img loading="lazy" decoding="async" src="${url}" alt="${esc(book.title)}" draggable="false">`;
+  return `<div class="cover-placeholder">${esc((book.title || '?').trim().charAt(0).toUpperCase())}</div>`;
 }
 
 function renderWall(app) {
@@ -756,7 +765,7 @@ function renderWall(app) {
       const wrap = document.createElement('div');
       wrap.className = 'wall-item' + (isPink ? ' accent-pinkgold pink-accent' : (b.accent ? ` accent-${b.accent}` : ''));
       wrap.innerHTML = `
-        <img loading="lazy" decoding="async" src="${coverUrl(b, 100)}" alt="${esc(b.title)}" draggable="false">
+        ${wallCover(b)}
         <div class="wall-title">${esc(b.title)}</div>
       `;
       wrap.onclick = () => { location.hash = `#/standalone/${b.id}`; };
@@ -782,7 +791,7 @@ function renderWall(app) {
       const wrap = document.createElement('div');
       wrap.className = 'wall-item' + (isPink ? ' accent-pinkgold pink-accent' : (book.accent ? ` accent-${book.accent}` : ''));
       wrap.innerHTML = `
-        <img loading="lazy" decoding="async" src="${coverUrl(book, 100)}" alt="${esc(book.title)}" draggable="false">
+        ${wallCover(book)}
         <div class="wall-title">${esc(book.title)}</div>
       `;
       wrap.onclick = () => {

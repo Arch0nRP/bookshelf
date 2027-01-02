@@ -5,7 +5,7 @@ export function slugify(s) {
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase().trim()
-    .replace(/[^\w\s-]/g, '')
+    .replace(/[^\p{L}\p{M}\p{N}_\s-]/gu, '')
     .replace(/[\s_-]+/g, '-')
     .replace(/^-+|-+$/g, '');
 }
@@ -52,7 +52,9 @@ export function stripHtml(html) {
 
 export function parseRoute() {
   const hash = location.hash.slice(1) || '/';
-  const parts = hash.split('/').filter(Boolean);
+  const parts = hash.split('/').filter(Boolean).map(p => {
+    try { return decodeURIComponent(p); } catch { return p; }
+  });
   return { parts, tab: parts[0] || 'series' };
 }
 

@@ -106,21 +106,21 @@ def watch_loop():
     for f in sources:
         log(f"  {f}")
 
-        while True:
-            time.sleep(2)
-            changed = False
-            for f in sources:
-                try:
-                    if not f.exists():
-                        continue
-                    m = f.stat().st_mtime
-                    if mtimes.get(f) != m:
-                        time.sleep(2)  # let the write settle
-                        if f.stat().st_mtime == m:
-                            mtimes[f] = m
-                            changed = True
-                except OSError as e:
-                    log(f"Watcher: could not stat {f}: {e}")
+    while True:
+        time.sleep(2)
+        changed = False
+        for f in sources:
+            try:
+                if not f.exists():
+                    continue
+                m = f.stat().st_mtime
+                if mtimes.get(f) != m:
+                    time.sleep(2)  # wait for the write to settle
+                    if f.stat().st_mtime == m:
+                        mtimes[f] = m
+                        changed = True
+            except OSError as e:
+                log(f"Watcher: could not stat {f}: {e}")
 
         if changed:
             log("Source changed, re-exporting...")

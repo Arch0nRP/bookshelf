@@ -79,7 +79,7 @@ def read_library(library: Path):
     authors_by_book = defaultdict(list)
     for r in conn.execute("""SELECT bal.book, a.name FROM books_authors_link bal
                              JOIN authors a ON a.id = bal.author"""):
-        authors_by_book[r[0]].append(r[1])
+        authors_by_book[r[0]].append(r[1].replace("|", ","))  # Calibre stores ',' as '|'
 
     # series: prefer books.series_id (v5+), fall back to books_series_link
     series_by_book = {}
@@ -178,6 +178,8 @@ def process_library(name: str, lib_path: Path):
         if b["pubdate"]:
             try: year = int(b["pubdate"][:4])
             except (ValueError, TypeError): pass
+        if year is not None and year <= 101:  # Calibre's "no date" placeholder
+            year = None
 
         books.append({
             "id": key, "library": name,
@@ -293,22 +295,24 @@ def main():
     standalone_raw = process_library("standalones", Path(CONFIG["libraries"]["standalones"]))
 
     log("Stage 2/5: grouping series")
+    # Drop hidden books first, so they don't count towards any series
+    hidden_books = set(OVERRIDES.get("hidden_books", []))
+    series_raw = [b for b in series_raw if b["id"] not in hidden_books]
+    standalone_raw = [b for b in standalone_raw if b["id"] not in hidden_books]
+
     series_list, series_lib_standalones = build_series(series_raw)
     all_standalones = series_lib_standalones + standalone_raw
 
-    hidden_books = set(OVERRIDES.get("hidden_books", []))
+    # A hidden series takes its books with it
     hidden_series = set(OVERRIDES.get("hidden_series", []))
+    hidden_ids = {bid for s in series_list if s["slug"] in hidden_series for bid in s["books"]}
     series_list = [s for s in series_list if s["slug"] not in hidden_series]
-    all_standalones = [b for b in all_standalones if b["id"] not in hidden_books]
+    all_books = [b for b in series_raw + standalone_raw if b["id"] not in hidden_ids]
 
-    if hidden_books:
-        keep = {b["id"] for b in all_standalones} | {
-            bid for s in series_list for bid in s["books"] if bid not in hidden_books
-        }
-        all_books_dict = {**{b["id"]: b for b in series_raw}, **{b["id"]: b for b in standalone_raw}}
-        all_books = [b for bid, b in all_books_dict.items() if bid in keep]
-    else:
-        all_books = series_raw + standalone_raw
+    # Don't publish thumbnails of anything hidden
+    for bid in hidden_books | hidden_ids:
+        for sz in CONFIG["cover_sizes"]:
+            (OUT_COVERS / str(sz) / f"{bid}.webp").unlink(missing_ok=True)
 
     log("Stage 3/5: building authors")
     authors = build_authors(all_books, series_list)

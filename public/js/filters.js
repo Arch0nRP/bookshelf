@@ -1,5 +1,5 @@
-import { state, DEFAULT_FILTERS, getSeriesTagSet, resetPages } from './state.js';
 import { matchesSearch, compareValues } from './util.js';
+import { state, DEFAULT_FILTERS, getSeriesTagSet, resetPages } from './state.js';
 
 export function setFilters(patch) {
   const f = state.filters;
@@ -44,6 +44,8 @@ export function syncFilterUI() {
   setVal('sort', f.sortKey || 'name');
   const sd = document.getElementById('sort-dir');
   if (sd) sd.textContent = f.sortDir === 'desc' ? '↓' : '↑';
+  const clear = document.getElementById('clear-filters');
+  if (clear) clear.hidden = !hasActiveFilters();
 }
 
 export function hasActiveFilters() {
