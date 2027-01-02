@@ -1,6 +1,5 @@
-import { state, DEFAULT_FILTERS, getSeriesTagSet } from './state.js';
-import { matchesSearch, compareValues } from './util.js';
 import { state, DEFAULT_FILTERS, getSeriesTagSet, resetPages } from './state.js';
+import { matchesSearch, compareValues } from './util.js';
 
 export function setFilters(patch) {
   const f = state.filters;
